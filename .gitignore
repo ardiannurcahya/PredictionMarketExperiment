@@ -105,3 +105,6 @@ tmp/
 temp/
 *.tmp
 *.temp
+tmp_grafana_import.json
+datasource_payload.json
+datasource_update.json
