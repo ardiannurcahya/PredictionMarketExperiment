@@ -56,7 +56,7 @@ Signal Engine
 - Docker & Docker Compose
 - Go 1.21+
 - Python 3.12+
-- Poetry
+- Miniconda
 
 ### 1. Clone Repository
 
@@ -78,7 +78,14 @@ cp .env.example .env
 docker compose up -d
 ```
 
-### 4. Verify Services
+### 4. Setup Python Environment
+
+```bash
+conda env create -f environment.yml
+conda activate polymarket-trading
+```
+
+### 5. Verify Services
 
 ```bash
 docker compose ps
@@ -115,8 +122,8 @@ polymarket-trading/
 
 | Phase | Description | Status |
 |-------|-------------|--------|
-| 0 | Environment Setup | ✅ |
-| 1 | Repository Foundation | Pending |
+| 0 | Environment Setup | ✅ Done |
+| 1 | Repository Foundation | ✅ Done |
 | 2 | WebSocket Collector | Pending |
 | 3 | Storage Layer | Pending |
 | 4 | Candle Aggregation | Pending |
@@ -179,6 +186,25 @@ Grafana dashboards for:
 - Data pipeline metrics
 - Trading performance
 - ML model performance
+
+## Git History
+
+```
+cf5bef2 Phase 1: Repository foundation
+d8b7472 Phase 0: Initial environment setup
+```
+
+### Phase 0 Deliverables
+- Docker Compose (Redis, ClickHouse, Grafana, Prometheus, MLflow)
+- Configuration files (config.yaml, .env.example)
+- Infrastructure configs (ClickHouse schema, Redis, Prometheus)
+
+### Phase 1 Deliverables
+- Go collector with API clients (Gamma, CLOB, Data)
+- Redis publisher
+- Python services structure (6 services)
+- Conda environment with all dependencies
+- Requirements.txt for each service
 
 ## License
 
