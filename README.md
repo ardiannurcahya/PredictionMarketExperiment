@@ -125,7 +125,7 @@ polymarket-trading/
 | 0 | Environment Setup | ✅ Done |
 | 1 | Repository Foundation | ✅ Done |
 | 2 | WebSocket Collector | ✅ Done |
-| 3 | Storage Layer | Pending |
+| 3 | Storage Layer | ✅ Done |
 | 4 | Candle Aggregation | Pending |
 | 5 | Feature Engineering | Pending |
 | 6 | Dataset Builder | Pending |
@@ -190,6 +190,8 @@ Grafana dashboards for:
 ## Git History
 
 ```
+c477a37 Phase 3: Storage Layer
+19b0540 Update README.md with Phase 2 completion status
 7b522df Phase 2: WebSocket Collector
 1cb5a42 Update README.md with Phase 0-1 completion status
 cf5bef2 Phase 1: Repository foundation
@@ -215,6 +217,14 @@ d8b7472 Phase 0: Initial environment setup
 - ClickHouse consumer for data persistence
 - Health check endpoint on port 9100
 - Tested with Polymarket APIs successfully
+
+### Phase 3 Deliverables
+- Enhanced ClickHouse consumer with actual data inserts
+- ClickHouse Go client integration
+- Flexible type handling for API responses
+- Python data archiver service for Parquet export
+- Tested data pipeline end-to-end
+- Verified data stored in ClickHouse (989 orderbook records)
 
 ## License
 
