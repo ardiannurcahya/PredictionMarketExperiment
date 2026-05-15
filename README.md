@@ -103,6 +103,7 @@ Services available at:
 ```
 polymarket-trading/
 ├── collector-go/          # Data collection service (Go)
+├── candle-engine/         # Candle aggregation service (Python)
 ├── feature-engine/        # Feature engineering (Python)
 ├── dataset-builder/       # ML dataset creation
 ├── ml-training/           # Model training pipeline
@@ -126,7 +127,7 @@ polymarket-trading/
 | 1 | Repository Foundation | ✅ Done |
 | 2 | WebSocket Collector | ✅ Done |
 | 3 | Storage Layer | ✅ Done |
-| 4 | Candle Aggregation | Pending |
+| 4 | Candle Aggregation | ✅ Done |
 | 5 | Feature Engineering | Pending |
 | 6 | Dataset Builder | Pending |
 | 7 | ML Training Pipeline | Pending |
@@ -225,6 +226,17 @@ d8b7472 Phase 0: Initial environment setup
 - Python data archiver service for Parquet export
 - Tested data pipeline end-to-end
 - Verified data stored in ClickHouse (989 orderbook records)
+
+### Phase 4 Deliverables
+- Candle Engine service (Python) for OHLCV aggregation
+- OHLCV generator supporting 5m, 15m, 1h timeframes
+- Midprice calculator with spread and imbalance metrics
+- Market state tracker for volume, trade intensity, and time-to-resolution
+- ClickHouse writer with batch inserts
+- Docker container with health checks
+- Unit tests for all components
+- Real-time processing from Redis streams
+- Comprehensive configuration system
 
 ## License
 

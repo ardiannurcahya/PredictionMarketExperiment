@@ -1,0 +1,72 @@
+# Candle Engine Configuration
+
+# Timeframes to aggregate
+timeframes:
+  5m:
+    interval_seconds: 300
+    description: "5-minute candles"
+  15m:
+    interval_seconds: 900
+    description: "15-minute candles"
+  1h:
+    interval_seconds: 3600
+    description: "1-hour candles"
+
+# Redis configuration
+redis:
+  url: "redis://localhost:6379"
+  streams:
+    trades: "market:trades"
+    orderbook: "market:orderbook"
+    candles: "market:candles"
+    market_state: "market:state"
+  consumer_group: "candle-engine"
+  consumer_name: "candle-engine-1"
+
+# ClickHouse configuration
+clickhouse:
+  url: "http://localhost:8123"
+  database: "polymarket"
+  username: "default"
+  password: ""
+  batch_size: 100
+  flush_interval_seconds: 5
+
+# Aggregation settings
+aggregation:
+  # Buffer size for in-memory candles before flushing
+  buffer_size: 100
+  
+  # How often to check for completed candles (seconds)
+  check_interval: 10
+  
+  # Stale candle timeout (seconds) - candle older than this will be force-closed
+  stale_timeout: 300
+  
+  # Enable real-time candle publishing to Redis
+  publish_realtime: true
+
+# Market state tracking
+market_state:
+  # How often to update market state (seconds)
+  update_interval: 30
+  
+  # Track open interest
+  track_open_interest: true
+  
+  # Track volume_24h
+  track_volume_24h: true
+  
+  # Track time to resolution
+  track_time_to_resolution: true
+
+# Logging
+logging:
+  level: "info"
+  format: "json"
+  output: "stdout"
+
+# Monitoring
+monitoring:
+  enabled: true
+  metrics_port: 9101

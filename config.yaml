@@ -35,7 +35,7 @@ polymarket:
 
 # Redis Configuration
 redis:
-  url: "redis://localhost:6379"
+  url: "redis://redis:6379"
   streams:
     trades: "market:trades"
     orderbook: "market:orderbook"
@@ -46,7 +46,7 @@ redis:
 
 # ClickHouse Configuration
 clickhouse:
-  url: "http://localhost:8123"
+  url: "http://clickhouse:8123"
   database: "polymarket"
   username: "default"
   password: ""

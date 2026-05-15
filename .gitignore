@@ -81,6 +81,7 @@ data/*.csv
 models/*.joblib
 models/*.json
 models/*.pkl
+implementation_plan.md
 
 # Docker
 docker-compose.override.yml

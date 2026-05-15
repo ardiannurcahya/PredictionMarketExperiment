@@ -81,6 +81,76 @@ services:
     command: mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri sqlite:///mlflow/mlflow.db --default-artifact-root /mlflow/artifacts
     restart: unless-stopped
 
+  # Collector - Real-time market data collection
+  collector:
+    build:
+      context: ./collector-go
+      dockerfile: Dockerfile
+    container_name: polymarket-collector
+    environment:
+      - CONFIG_PATH=/app/config.yaml
+      - REDIS_URL=redis://redis:6379
+      - CLICKHOUSE_URL=http://clickhouse:8123
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+    ports:
+      - "9100:9100"
+    depends_on:
+      redis:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Trade Fetcher - Collects trade data from Data API
+  trade-fetcher:
+    image: python:3.12-slim
+    container_name: polymarket-trade-fetcher
+    working_dir: /app
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - REQUEST_DELAY=2.0
+      - POLL_INTERVAL=60
+      - MAX_MARKETS=100
+    command: >
+      sh -c "pip install redis requests structlog clickhouse-connect &&
+             python -u /app/trade_fetcher.py"
+    volumes:
+      - ./candle-engine/scripts/trade_fetcher.py:/app/trade_fetcher.py:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Candle Engine - Candle Aggregation Service
+  candle-engine:
+    build:
+      context: ./candle-engine
+      dockerfile: Dockerfile
+    container_name: polymarket-candle-engine
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - CLICKHOUSE_URL=http://clickhouse:8123
+      - CLICKHOUSE_DATABASE=polymarket
+      - CLICKHOUSE_USERNAME=default
+      - CLICKHOUSE_PASSWORD=
+      - LOG_LEVEL=info
+      - CANDLE_CONFIG_PATH=/app/config/candle_config.yaml
+    volumes:
+      - ./candle-engine/config:/app/config:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import redis; r = redis.from_url('redis://redis:6379'); r.ping()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
 volumes:
   redis_data:
   clickhouse_data:
