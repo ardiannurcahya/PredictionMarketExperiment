@@ -1,0 +1,300 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": { "type": "grafana", "uid": "-- Grafana --" },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "target": { "limit": 100, "matchAny": false, "tags": [], "type": "dashboard" },
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse-polymarket" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "Midpoint",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 15,
+            "gradientMode": "opacity",
+            "hideFrom": { "legend": false, "tooltip": false, "viz": false },
+            "insertNulls": false,
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "pointSize": 0,
+            "scaleDistribution": { "type": "linear" },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": { "group": "A", "mode": "none" },
+            "thresholdsStyle": { "mode": "off" }
+          },
+          "mappings": [],
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }] }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 10, "w": 16, "x": 0, "y": 0 },
+      "id": 1,
+      "options": {
+        "legend": { "calcs": ["mean", "max", "min"], "displayMode": "table", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse-polymarket" },
+          "editorType": "sql",
+          "format": 1,
+          "meta": { "builderOptions": { "fields": [], "mode": "list" } },
+          "pluginVersion": "",
+          "rawSql": "SELECT timestamp, midpoint as odds FROM polymarket.polymarket_orderbook WHERE market_id = '$market_id' AND outcome = '$outcome' AND timestamp >= now() - INTERVAL 30 MINUTE ORDER BY timestamp FORMAT TabSeparatedWithNames",
+          "refId": "A"
+        }
+      ],
+      "title": "📈 Odds (Midpoint) - $market_id / $outcome",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse-polymarket" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [],
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "#E02F44", "value": null },
+            { "color": "#FF9830", "value": 0.03 },
+            { "color": "green", "value": 0.01 }
+          ] },
+          "unit": "percentunit"
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "Best Bid" },
+            "properties": [{ "id": "color", "value": { "fixedColor": "green", "mode": "fixed" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Best Ask" },
+            "properties": [{ "id": "color", "value": { "fixedColor": "red", "mode": "fixed" } }]
+          }
+        ]
+      },
+      "gridPos": { "h": 10, "w": 8, "x": 16, "y": 0 },
+      "id": 2,
+      "options": { "minVizHeight": 75, "minVizWidth": 75, "orientation": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "/^.*$/", "values": false }, "showThresholdLabels": false, "showThresholdMarkers": true, "sizing": "auto" },
+      "pluginVersion": "11.3.0",
+      "targets": [
+        {
+          "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse-polymarket" },
+          "editorType": "sql",
+          "format": 1,
+          "rawSql": "SELECT any(spread) as spread FROM polymarket.polymarket_orderbook WHERE market_id = '$market_id' AND outcome = '$outcome' AND timestamp >= now() - INTERVAL 5 MINUTE FORMAT TabSeparatedWithNames",
+          "refId": "A"
+        },
+        {
+          "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse-polymarket" },
+          "editorType": "sql",
+          "format": 1,
+          "hide": true,
+          "rawSql": "SELECT any(best_bid) as \"Best Bid\", any(best_ask) as \"Best Ask\" FROM polymarket.polymarket_orderbook WHERE market_id = '$market_id' AND outcome = '$outcome' AND timestamp >= now() - INTERVAL 1 MINUTE FORMAT TabSeparatedWithNames",
+          "refId": "B"
+        }
+      ],
+      "title": "💰 Spread & Best Bid/Ask",
+      "type": "gauge"
+    },
+    {
+      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse-polymarket" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": { "axisBorderShow": false, "axisCenteredZero": false, "axisColorMode": "text", "axisLabel": "Size", "axisPlacement": "auto", "barAlignment": 0, "drawStyle": "line", "fillOpacity": 15, "gradientMode": "none", "hideFrom": { "legend": false, "tooltip": false, "viz": false }, "insertNulls": false, "lineInterpolation": "linear", "lineWidth": 1, "pointSize": 4, "scaleDistribution": { "type": "linear" }, "showPoints": "auto", "spanNulls": false, "stacking": { "group": "A", "mode": "none" }, "thresholdsStyle": { "mode": "off" } },
+          "mappings": [],
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }] }
+        },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "bid_size" }, "properties": [{ "id": "color", "value": { "fixedColor": "green", "mode": "fixed" } }, { "id": "displayName", "value": "Bid Size" }] },
+          { "matcher": { "id": "byName", "options": "ask_size" }, "properties": [{ "id": "color", "value": { "fixedColor": "red", "mode": "fixed" } }, { "id": "displayName", "value": "Ask Size" }] }
+        ]
+      },
+      "gridPos": { "h": 10, "w": 12, "x": 0, "y": 10 },
+      "id": 3,
+      "options": { "legend": { "calcs": ["lastNotNull"], "displayMode": "table", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [
+        {
+          "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse-polymarket" },
+          "editorType": "sql",
+          "format": 1,
+          "rawSql": "SELECT timestamp, bid_size, ask_size FROM polymarket.polymarket_orderbook WHERE market_id = '$market_id' AND outcome = '$outcome' AND timestamp >= now() - INTERVAL 30 MINUTE ORDER BY timestamp FORMAT TabSeparatedWithNames",
+          "refId": "A"
+        }
+      ],
+      "title": "📊 Orderbook Depth (Bid vs Ask) - $market_id / $outcome",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse-polymarket" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": { "axisBorderShow": false, "axisCenteredZero": false, "axisColorMode": "text", "axisLabel": "Volume", "axisPlacement": "auto", "barAlignment": 0, "drawStyle": "bars", "fillOpacity": 80, "gradientMode": "none", "hideFrom": { "legend": false, "tooltip": false, "viz": false }, "insertNulls": false, "lineInterpolation": "linear", "lineWidth": 1, "pointSize": 4, "scaleDistribution": { "type": "linear" }, "showPoints": "never", "spanNulls": false, "stacking": { "group": "A", "mode": "none" }, "thresholdsStyle": { "mode": "off" } },
+          "mappings": [],
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }] }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 10, "w": 12, "x": 12, "y": 10 },
+      "id": 4,
+      "options": { "legend": { "calcs": ["sum"], "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [
+        {
+          "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse-polymarket" },
+          "editorType": "sql",
+          "format": 1,
+          "rawSql": "SELECT toStartOfMinute(timestamp) as time, sum(size) as volume FROM polymarket.polymarket_trades WHERE market_id = '$market_id' AND timestamp >= now() - INTERVAL 60 MINUTE GROUP BY time ORDER BY time FORMAT TabSeparatedWithNames",
+          "refId": "A"
+        }
+      ],
+      "title": "🔥 Trade Volume (per minute) - $market_id",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse-polymarket" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "custom": { "align": "auto", "cellOptions": { "type": "auto" }, "inspect": false },
+          "mappings": [],
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }] }
+        },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "side" }, "properties": [
+            { "id": "custom.cellOptions", "value": { "type": "color-text", "mode": "basic" } },
+            { "id": "mappings", "value": [{ "type": "value", "value": { "text": "BUY", "color": "green" } }, { "type": "value", "value": { "text": "SELL", "color": "red" } }] }
+          ]},
+          { "matcher": { "id": "byName", "options": "outcome" }, "properties": [
+            { "id": "custom.cellOptions", "value": { "type": "color-text", "mode": "basic" } },
+            { "id": "mappings", "value": [{ "type": "value", "value": { "text": "UP", "color": "green" } }, { "type": "value", "value": { "text": "DOWN", "color": "red" } }] }
+          ]}
+        ]
+      },
+      "gridPos": { "h": 10, "w": 12, "x": 0, "y": 20 },
+      "id": 5,
+      "options": { "cellHeight": "sm", "footer": { "countRows": false, "fields": "", "reducer": ["sum"], "show": false }, "showHeader": true, "sortBy": [{ "desc": true, "displayName": "timestamp" }] },
+      "targets": [
+        {
+          "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse-polymarket" },
+          "editorType": "sql",
+          "format": 1,
+          "rawSql": "SELECT timestamp, outcome, price, size, side FROM polymarket.polymarket_trades WHERE market_id = '$market_id' AND timestamp >= now() - INTERVAL 1 HOUR ORDER BY timestamp DESC LIMIT 30 FORMAT TabSeparatedWithNames",
+          "refId": "A"
+        }
+      ],
+      "title": "📋 Recent Trades - $market_id",
+      "type": "table"
+    },
+    {
+      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse-polymarket" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "custom": { "align": "auto", "cellOptions": { "type": "auto" }, "inspect": false },
+          "mappings": [],
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }] }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 10, "w": 12, "x": 12, "y": 20 },
+      "id": 6,
+      "options": { "cellHeight": "sm", "footer": { "countRows": false, "fields": "", "reducer": ["sum"], "show": false }, "showHeader": true },
+      "targets": [
+        {
+          "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse-polymarket" },
+          "editorType": "sql",
+          "format": 1,
+          "rawSql": "SELECT market_id, outcome, count() as records, max(timestamp) as last_update, any(midpoint) as latest_midpoint, any(spread) as latest_spread FROM polymarket.polymarket_orderbook WHERE timestamp >= now() - INTERVAL 5 MINUTE GROUP BY market_id, outcome ORDER BY records DESC LIMIT 50 FORMAT TabSeparatedWithNames",
+          "refId": "A"
+        }
+      ],
+      "title": "🏪 Active Markets (last 5 min)",
+      "type": "table"
+    }
+  ],
+  "refresh": "10s",
+  "schemaVersion": 40,
+  "tags": ["polymarket", "trading", "btc"],
+  "templating": {
+    "list": [
+      {
+        "current": { "selected": false, "text": "", "value": "" },
+        "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse-polymarket" },
+        "definition": "SELECT DISTINCT market_id FROM polymarket.polymarket_orderbook WHERE timestamp >= now() - INTERVAL 2 HOUR ORDER BY market_id FORMAT TabSeparated",
+        "description": "Select market (condition ID)",
+        "includeAll": false,
+        "label": "Market",
+        "multi": false,
+        "name": "market_id",
+        "options": [],
+        "query": "SELECT DISTINCT market_id FROM polymarket.polymarket_orderbook WHERE timestamp >= now() - INTERVAL 2 HOUR ORDER BY market_id FORMAT TabSeparated",
+        "refresh": 1,
+        "regex": "",
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "current": { "selected": true, "text": "UP", "value": "UP" },
+        "hide": 0,
+        "includeAll": false,
+        "label": "Outcome",
+        "multi": false,
+        "name": "outcome",
+        "options": [
+          { "selected": true, "text": "UP", "value": "UP" },
+          { "selected": false, "text": "DOWN", "value": "DOWN" }
+        ],
+        "query": "UP,DOWN",
+        "queryValue": "",
+        "skipUrlSync": false,
+        "type": "custom"
+      },
+      {
+        "current": { "selected": true, "text": "5m", "value": "5m" },
+        "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse-polymarket" },
+        "definition": "SELECT DISTINCT timeframe FROM polymarket.polymarket_candles WHERE timestamp >= now() - INTERVAL 2 HOUR ORDER BY timeframe FORMAT TabSeparated",
+        "description": "Candle timeframe",
+        "hide": 2,
+        "includeAll": false,
+        "label": "Timeframe",
+        "multi": false,
+        "name": "timeframe",
+        "options": [],
+        "query": "SELECT DISTINCT timeframe FROM polymarket.polymarket_candles WHERE timestamp >= now() - INTERVAL 2 HOUR ORDER BY timeframe FORMAT TabSeparated",
+        "refresh": 1,
+        "regex": "",
+        "type": "query"
+      }
+    ]
+  },
+  "time": { "from": "now-30m", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Polymarket BTC Trading - Live Dashboard",
+  "uid": "polymarket-btc-trading",
+  "version": 1,
+  "weekStart": "monday"
+}
