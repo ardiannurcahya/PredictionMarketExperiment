@@ -124,7 +124,7 @@ polymarket-trading/
 |-------|-------------|--------|
 | 0 | Environment Setup | ✅ Done |
 | 1 | Repository Foundation | ✅ Done |
-| 2 | WebSocket Collector | Pending |
+| 2 | WebSocket Collector | ✅ Done |
 | 3 | Storage Layer | Pending |
 | 4 | Candle Aggregation | Pending |
 | 5 | Feature Engineering | Pending |
@@ -190,6 +190,8 @@ Grafana dashboards for:
 ## Git History
 
 ```
+7b522df Phase 2: WebSocket Collector
+1cb5a42 Update README.md with Phase 0-1 completion status
 cf5bef2 Phase 1: Repository foundation
 d8b7472 Phase 0: Initial environment setup
 ```
@@ -205,6 +207,14 @@ d8b7472 Phase 0: Initial environment setup
 - Python services structure (6 services)
 - Conda environment with all dependencies
 - Requirements.txt for each service
+
+### Phase 2 Deliverables
+- Enhanced API clients with rate limiting and flexible type handling
+- Market discovery service for BTC markets
+- Polling manager with configurable intervals
+- ClickHouse consumer for data persistence
+- Health check endpoint on port 9100
+- Tested with Polymarket APIs successfully
 
 ## License
 
