@@ -4,10 +4,13 @@ datasources:
   - name: polymarket-clickhouse
     type: grafana-clickhouse-datasource
     uid: clickhouse-polymarket
-    url: http://clickhouse:8123
+    url: clickhouse
+    access: proxy
+    isDefault: true
     jsonData:
       defaultDatabase: polymarket
       username: default
-      protocol: native
+      host: clickhouse
+      port: 8123
+      protocol: http
     editable: true
-    isDefault: true

@@ -1,0 +1,15 @@
+{
+  "name": "polymarket-clickhouse",
+  "type": "grafana-clickhouse-datasource",
+  "uid": "clickhouse-polymarket",
+  "access": "proxy",
+  "isDefault": true,
+  "url": "clickhouse",
+  "jsonData": {
+    "port": 8123,
+    "protocol": "http",
+    "username": "default",
+    "defaultDatabase": "polymarket",
+    "host": "clickhouse"
+  }
+}

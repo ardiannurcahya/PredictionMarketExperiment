@@ -78,12 +78,12 @@ def get_trades(condition_id: str, limit: int = 30) -> list[dict]:
         return []
 
 
-def publish_trade(r: redis.Redis, trade: dict) -> bool:
+def publish_trade(r: redis.Redis, trade: dict, market_id: str) -> bool:
     """Publish trade to Redis stream."""
     try:
         outcome = str(trade.get("outcome", "Up")).upper()
         data = {
-            "market_id": str(trade.get("conditionId", "")),
+            "market_id": market_id,
             "outcome": "UP" if "up" in outcome.lower() or outcome == "UP" else "DOWN",
             "price": float(trade.get("price", 0)),
             "size": float(trade.get("size", 0)),
@@ -139,7 +139,7 @@ def main():
                     if key in last_seen:
                         continue
                     last_seen[key] = txn
-                    if publish_trade(r, trade):
+                    if publish_trade(r, trade, market_id):
                         new_count += 1
 
                 total_new += new_count
