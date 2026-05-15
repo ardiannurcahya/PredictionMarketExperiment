@@ -1,62 +1,96 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"time"
+
+	"go.uber.org/zap"
+	"golang.org/x/time/rate"
 )
 
 type CLOBClient struct {
 	baseURL string
 	client  *http.Client
+	logger  *zap.Logger
+	limiter *rate.Limiter
 }
 
 type Orderbook struct {
-	MarketID  string      `json:"market_id"`
-	AssetID   string      `json:"asset_id"`
+	MarketID  string       `json:"market_id"`
+	AssetID   string       `json:"asset_id"`
 	Bids      []OrderLevel `json:"bids"`
 	Asks      []OrderLevel `json:"asks"`
-	Timestamp time.Time   `json:"timestamp"`
+	Timestamp interface{}  `json:"timestamp"` // Can be string or number
 }
 
 type OrderLevel struct {
-	Price float64 `json:"price"`
-	Size  float64 `json:"size"`
+	Price interface{} `json:"price"` // Can be string or number
+	Size  interface{} `json:"size"`  // Can be string or number
 }
 
 type Midpoint struct {
-	MarketID  string    `json:"market_id"`
-	Midpoint  float64   `json:"midpoint"`
-	Timestamp time.Time `json:"timestamp"`
+	MarketID  string      `json:"market_id"`
+	Midpoint  interface{} `json:"midpoint"`
+	Timestamp interface{} `json:"timestamp"`
 }
 
 type Spread struct {
-	MarketID  string    `json:"market_id"`
-	Spread    float64   `json:"spread"`
-	Timestamp time.Time `json:"timestamp"`
+	MarketID  string      `json:"market_id"`
+	Spread    interface{} `json:"spread"`
+	Timestamp interface{} `json:"timestamp"`
 }
 
 type PricePoint struct {
-	Timestamp time.Time `json:"timestamp"`
-	Price     float64   `json:"price"`
-	Volume    float64   `json:"volume"`
+	Timestamp interface{} `json:"timestamp"`
+	Price     interface{} `json:"price"`
+	Volume    interface{} `json:"volume"`
 }
 
-func NewCLOBClient(baseURL string) *CLOBClient {
+// ToFloat64 converts interface{} to float64
+func ToFloat64(v interface{}) float64 {
+	switch val := v.(type) {
+	case float64:
+		return val
+	case string:
+		var f float64
+		fmt.Sscanf(val, "%f", &f)
+		return f
+	case json.Number:
+		f, _ := val.Float64()
+		return f
+	default:
+		return 0
+	}
+}
+
+func NewCLOBClient(baseURL string, logger *zap.Logger) *CLOBClient {
 	return &CLOBClient{
 		baseURL: baseURL,
 		client: &http.Client{
 			Timeout: 10 * time.Second,
 		},
+		logger:  logger,
+		limiter: rate.NewLimiter(rate.Limit(20), 50), // 20 requests per second, burst 50
 	}
 }
 
-func (c *CLOBClient) GetOrderbook(tokenID string) (*Orderbook, error) {
+func (c *CLOBClient) GetOrderbook(ctx context.Context, tokenID string) (*Orderbook, error) {
+	if err := c.limiter.Wait(ctx); err != nil {
+		return nil, fmt.Errorf("rate limit wait failed: %w", err)
+	}
+
 	url := fmt.Sprintf("%s/book?token_id=%s", c.baseURL, tokenID)
-	
-	resp, err := c.client.Get(url)
+
+	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+
+	resp, err := c.client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch orderbook: %w", err)
 	}
@@ -75,10 +109,19 @@ func (c *CLOBClient) GetOrderbook(tokenID string) (*Orderbook, error) {
 	return &orderbook, nil
 }
 
-func (c *CLOBClient) GetMidpoint(tokenID string) (*Midpoint, error) {
+func (c *CLOBClient) GetMidpoint(ctx context.Context, tokenID string) (*Midpoint, error) {
+	if err := c.limiter.Wait(ctx); err != nil {
+		return nil, fmt.Errorf("rate limit wait failed: %w", err)
+	}
+
 	url := fmt.Sprintf("%s/midpoint?token_id=%s", c.baseURL, tokenID)
-	
-	resp, err := c.client.Get(url)
+
+	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+
+	resp, err := c.client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch midpoint: %w", err)
 	}
@@ -97,10 +140,19 @@ func (c *CLOBClient) GetMidpoint(tokenID string) (*Midpoint, error) {
 	return &midpoint, nil
 }
 
-func (c *CLOBClient) GetSpread(tokenID string) (*Spread, error) {
+func (c *CLOBClient) GetSpread(ctx context.Context, tokenID string) (*Spread, error) {
+	if err := c.limiter.Wait(ctx); err != nil {
+		return nil, fmt.Errorf("rate limit wait failed: %w", err)
+	}
+
 	url := fmt.Sprintf("%s/spread?token_id=%s", c.baseURL, tokenID)
-	
-	resp, err := c.client.Get(url)
+
+	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+
+	resp, err := c.client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch spread: %w", err)
 	}
@@ -119,10 +171,19 @@ func (c *CLOBClient) GetSpread(tokenID string) (*Spread, error) {
 	return &spread, nil
 }
 
-func (c *CLOBClient) GetPriceHistory(tokenID string, interval string) ([]PricePoint, error) {
+func (c *CLOBClient) GetPriceHistory(ctx context.Context, tokenID string, interval string) ([]PricePoint, error) {
+	if err := c.limiter.Wait(ctx); err != nil {
+		return nil, fmt.Errorf("rate limit wait failed: %w", err)
+	}
+
 	url := fmt.Sprintf("%s/price-history?token_id=%s&interval=%s", c.baseURL, tokenID, interval)
-	
-	resp, err := c.client.Get(url)
+
+	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+
+	resp, err := c.client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch price history: %w", err)
 	}
@@ -143,12 +204,12 @@ func (c *CLOBClient) GetPriceHistory(tokenID string, interval string) ([]PricePo
 
 func GetBestBidAsk(orderbook *Orderbook) (bestBid, bestAsk, bidSize, askSize float64) {
 	if len(orderbook.Bids) > 0 {
-		bestBid = orderbook.Bids[0].Price
-		bidSize = orderbook.Bids[0].Size
+		bestBid = ToFloat64(orderbook.Bids[0].Price)
+		bidSize = ToFloat64(orderbook.Bids[0].Size)
 	}
 	if len(orderbook.Asks) > 0 {
-		bestAsk = orderbook.Asks[0].Price
-		askSize = orderbook.Asks[0].Size
+		bestAsk = ToFloat64(orderbook.Asks[0].Price)
+		askSize = ToFloat64(orderbook.Asks[0].Size)
 	}
 	return
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
 	"sync"
@@ -13,209 +14,106 @@ import (
 	"go.uber.org/zap/zapcore"
 
 	"github.com/polymarket-trading/collector-go/internal/api"
+	"github.com/polymarket-trading/collector-go/internal/collector"
 	"github.com/polymarket-trading/collector-go/internal/config"
-	"github.com/polymarket-trading/collector-go/internal/parser"
 	"github.com/polymarket-trading/collector-go/internal/publisher"
 )
 
-type Collector struct {
-	gammaClient *api.GammaClient
-	clobClient  *api.CLOBClient
-	dataClient  *api.DataClient
-	publisher   *publisher.RedisPublisher
-	config      *config.Config
-	logger      *zap.Logger
-	mu          sync.RWMutex
-	markets     map[string]*api.Market
+type App struct {
+	config    *config.Config
+	logger    *zap.Logger
+	discovery *collector.MarketDiscovery
+	polling   *collector.PollingManager
+	publisher *publisher.RedisPublisher
+	server    *http.Server
 }
 
-func NewCollector(cfg *config.Config, logger *zap.Logger) (*Collector, error) {
-	gammaClient := api.NewGammaClient(cfg.Polymarket.GammaAPIURL)
-	clobClient := api.NewCLOBClient(cfg.Polymarket.CLOBAPIURL)
-	dataClient := api.NewDataClient(cfg.Polymarket.DataAPIURL)
+func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
+	gammaClient := api.NewGammaClient(cfg.Polymarket.GammaAPIURL, logger)
+	clobClient := api.NewCLOBClient(cfg.Polymarket.CLOBAPIURL, logger)
+	dataClient := api.NewDataClient(cfg.Polymarket.DataAPIURL, logger)
 
 	pub, err := publisher.NewRedisPublisher(cfg.Redis.URL, logger)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create redis publisher: %w", err)
 	}
 
-	return &Collector{
-		gammaClient: gammaClient,
-		clobClient:  clobClient,
-		dataClient:  dataClient,
-		publisher:   pub,
-		config:      cfg,
-		logger:      logger,
-		markets:     make(map[string]*api.Market),
+	discovery := collector.NewMarketDiscovery(gammaClient, cfg, logger)
+	polling := collector.NewPollingManager(clobClient, dataClient, discovery, pub, cfg, logger)
+
+	return &App{
+		config:    cfg,
+		logger:    logger,
+		discovery: discovery,
+		polling:   polling,
+		publisher: pub,
 	}, nil
 }
 
-func (c *Collector) DiscoverMarkets(ctx context.Context) error {
-	c.logger.Info("Discovering BTC markets...")
+func (a *App) Start(ctx context.Context) error {
+	a.logger.Info("Starting Polymarket Collector...")
 
-	markets, err := c.gammaClient.GetMarkets("btc")
-	if err != nil {
-		return fmt.Errorf("failed to discover markets: %w", err)
+	if err := a.discovery.DiscoverMarkets(ctx); err != nil {
+		return fmt.Errorf("initial market discovery failed: %w", err)
 	}
 
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	go a.discovery.RunPeriodicDiscovery(ctx, 5*time.Minute)
 
-	for _, market := range markets {
-		if market.Active && !market.Closed {
-			c.markets[market.ID] = &market
-			c.logger.Info("Found active market",
-				zap.String("id", market.ID),
-				zap.String("question", market.Question),
-				zap.Float64("liquidity", market.Liquidity),
-				zap.Float64("volume", market.Volume),
-			)
-		}
-	}
+	go a.startHealthServer()
 
-	c.logger.Info("Market discovery complete", zap.Int("count", len(c.markets)))
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		a.polling.StartPolling(ctx)
+	}()
+
+	a.logger.Info("Collector started successfully")
+
+	<-ctx.Done()
+	a.logger.Info("Shutting down collector...")
+
+	wg.Wait()
+
 	return nil
 }
 
-func (c *Collector) PollOrderbook(ctx context.Context, marketID, tokenID, outcome string) {
-	marketCfg, ok := c.config.Polymarket.Markets["btc_5m"]
-	if !ok {
-		marketCfg = config.Market{
-			PollInterval: 10 * time.Second,
-		}
+func (a *App) startHealthServer() {
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"status":"healthy"}`))
+	})
+
+	mux.HandleFunc("/metrics", func(w http.ResponseWriter, r *http.Request) {
+		markets := a.discovery.GetAllMarkets()
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(fmt.Sprintf(`{"markets":%d}`, len(markets))))
+	})
+
+	a.server = &http.Server{
+		Addr:    ":9100",
+		Handler: mux,
 	}
 
-	ticker := time.NewTicker(marketCfg.PollInterval)
-	defer ticker.Stop()
-
-	c.logger.Info("Starting orderbook polling",
-		zap.String("market", marketID),
-		zap.String("outcome", outcome),
-		zap.Duration("interval", marketCfg.PollInterval),
-	)
-
-	for {
-		select {
-		case <-ctx.Done():
-			c.logger.Info("Stopping orderbook polling", zap.String("market", marketID))
-			return
-		case <-ticker.C:
-			orderbook, err := c.clobClient.GetOrderbook(tokenID)
-			if err != nil {
-				c.logger.Error("Failed to fetch orderbook",
-					zap.String("market", marketID),
-					zap.Error(err),
-				)
-				continue
-			}
-
-			bestBid, bestAsk, bidSize, askSize := api.GetBestBidAsk(orderbook)
-
-			event := parser.ParseOrderbook(marketID, outcome, bestBid, bestAsk, bidSize, askSize)
-
-			if err := c.publisher.PublishOrderbook(ctx, event); err != nil {
-				c.logger.Error("Failed to publish orderbook",
-					zap.String("market", marketID),
-					zap.Error(err),
-				)
-			}
-		}
+	a.logger.Info("Starting health server", zap.String("addr", ":9100"))
+	if err := a.server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		a.logger.Error("Health server error", zap.Error(err))
 	}
 }
 
-func (c *Collector) PollTrades(ctx context.Context, marketID string) {
-	ticker := time.NewTicker(15 * time.Second)
-	defer ticker.Stop()
-
-	c.logger.Info("Starting trade polling", zap.String("market", marketID))
-
-	var lastTradeID string
-
-	for {
-		select {
-		case <-ctx.Done():
-			c.logger.Info("Stopping trade polling", zap.String("market", marketID))
-			return
-		case <-ticker.C:
-			trades, err := c.dataClient.GetTrades(marketID, 100)
-			if err != nil {
-				c.logger.Error("Failed to fetch trades",
-					zap.String("market", marketID),
-					zap.Error(err),
-				)
-				continue
-			}
-
-			for _, trade := range trades {
-				if trade.ID <= lastTradeID {
-					continue
-				}
-
-				event := parser.ParseTrade(
-					marketID,
-					trade.Outcome,
-					trade.ID,
-					trade.Price,
-					trade.Size,
-					trade.Side,
-				)
-
-				if err := c.publisher.PublishTrade(ctx, event); err != nil {
-					c.logger.Error("Failed to publish trade",
-						zap.String("market", marketID),
-						zap.Error(err),
-					)
-				}
-			}
-
-			if len(trades) > 0 {
-				lastTradeID = trades[len(trades)-1].ID
-			}
-		}
-	}
-}
-
-func (c *Collector) Run(ctx context.Context) error {
-	c.logger.Info("Starting Polymarket Collector...")
-
-	if err := c.DiscoverMarkets(ctx); err != nil {
-		return fmt.Errorf("failed to discover markets: %w", err)
+func (a *App) Stop() {
+	if a.server != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		a.server.Shutdown(ctx)
 	}
 
-	var wg sync.WaitGroup
+	a.polling.StopAll()
 
-	c.mu.RLock()
-	for marketID, market := range c.markets {
-		wg.Add(2)
-		go func(mid string, m *api.Market) {
-			defer wg.Done()
-			c.PollOrderbook(ctx, mid, mid, "UP")
-		}(marketID, market)
-
-		go func(mid string) {
-			defer wg.Done()
-			c.PollTrades(ctx, mid)
-		}(marketID)
-	}
-	c.mu.RUnlock()
-
-	c.logger.Info("All polling goroutines started", zap.Int("markets", len(c.markets)))
-
-	ticker := time.NewTicker(5 * time.Minute)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			c.logger.Info("Shutting down collector...")
-			wg.Wait()
-			return nil
-		case <-ticker.C:
-			c.logger.Info("Refreshing market discovery...")
-			if err := c.DiscoverMarkets(ctx); err != nil {
-				c.logger.Error("Failed to refresh markets", zap.Error(err))
-			}
-		}
+	if a.publisher != nil {
+		a.publisher.Close()
 	}
 }
 
@@ -263,9 +161,9 @@ func main() {
 		logConfig.Level.SetLevel(level)
 	}
 
-	collector, err := NewCollector(cfg, logger)
+	app, err := NewApp(cfg, logger)
 	if err != nil {
-		logger.Fatal("Failed to create collector", zap.Error(err))
+		logger.Fatal("Failed to create app", zap.Error(err))
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -278,10 +176,11 @@ func main() {
 		sig := <-sigChan
 		logger.Info("Received signal", zap.String("signal", sig.String()))
 		cancel()
+		app.Stop()
 	}()
 
-	if err := collector.Run(ctx); err != nil {
-		logger.Fatal("Collector failed", zap.Error(err))
+	if err := app.Start(ctx); err != nil {
+		logger.Fatal("App failed", zap.Error(err))
 	}
 
 	logger.Info("Collector stopped")
