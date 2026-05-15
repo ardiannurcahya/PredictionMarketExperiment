@@ -17,6 +17,7 @@ import (
 	"github.com/polymarket-trading/collector-go/internal/collector"
 	"github.com/polymarket-trading/collector-go/internal/config"
 	"github.com/polymarket-trading/collector-go/internal/publisher"
+	"github.com/polymarket-trading/collector-go/internal/storage"
 )
 
 type App struct {
@@ -25,6 +26,7 @@ type App struct {
 	discovery *collector.MarketDiscovery
 	polling   *collector.PollingManager
 	publisher *publisher.RedisPublisher
+	consumer  *storage.ClickHouseConsumer
 	server    *http.Server
 }
 
@@ -38,6 +40,11 @@ func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
 		return nil, fmt.Errorf("failed to create redis publisher: %w", err)
 	}
 
+	consumer, err := storage.NewClickHouseConsumer(cfg, logger)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create clickhouse consumer: %w", err)
+	}
+
 	discovery := collector.NewMarketDiscovery(gammaClient, cfg, logger)
 	polling := collector.NewPollingManager(clobClient, dataClient, discovery, pub, cfg, logger)
 
@@ -47,6 +54,7 @@ func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
 		discovery: discovery,
 		polling:   polling,
 		publisher: pub,
+		consumer:  consumer,
 	}, nil
 }
 
@@ -61,10 +69,21 @@ func (a *App) Start(ctx context.Context) error {
 
 	go a.startHealthServer()
 
-	var wg sync.WaitGroup
-	wg.Add(1)
+	// Start ClickHouse consumer
+	var consumerWg sync.WaitGroup
+	consumerWg.Add(1)
 	go func() {
-		defer wg.Done()
+		defer consumerWg.Done()
+		if err := a.consumer.Start(ctx); err != nil {
+			a.logger.Error("ClickHouse consumer error", zap.Error(err))
+		}
+	}()
+
+	// Start polling
+	var pollingWg sync.WaitGroup
+	pollingWg.Add(1)
+	go func() {
+		defer pollingWg.Done()
 		a.polling.StartPolling(ctx)
 	}()
 
@@ -73,7 +92,8 @@ func (a *App) Start(ctx context.Context) error {
 	<-ctx.Done()
 	a.logger.Info("Shutting down collector...")
 
-	wg.Wait()
+	pollingWg.Wait()
+	consumerWg.Wait()
 
 	return nil
 }
@@ -111,6 +131,10 @@ func (a *App) Stop() {
 	}
 
 	a.polling.StopAll()
+
+	if a.consumer != nil {
+		a.consumer.Close()
+	}
 
 	if a.publisher != nil {
 		a.publisher.Close()

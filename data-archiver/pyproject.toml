@@ -1,0 +1,24 @@
+[tool.poetry]
+name = "data-archiver"
+version = "0.1.0"
+description = "Data archiver service for ClickHouse to Parquet"
+authors = ["Polymarket Trading System"]
+readme = "README.md"
+packages = [{include = "src"}]
+
+[tool.poetry.dependencies]
+python = "^3.12"
+pandas = "^2.2.0"
+pyarrow = "^15.0.0"
+clickhouse-connect = "^0.7.0"
+pyyaml = "^6.0.1"
+python-dotenv = "^1.0.0"
+structlog = "^24.1.0"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.0.0"
+ruff = "^0.3.0"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

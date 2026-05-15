@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"encoding/json"
+	"fmt"
 	"time"
 )
 
@@ -35,6 +37,23 @@ type MarketState struct {
 	OpenInterest     float64   `json:"open_interest"`
 	TimeToResolution float64   `json:"time_to_resolution"`
 	Timestamp        time.Time `json:"timestamp"`
+}
+
+// ToFloat64 converts interface{} to float64
+func ToFloat64(v interface{}) float64 {
+	switch val := v.(type) {
+	case float64:
+		return val
+	case string:
+		var f float64
+		fmt.Sscanf(val, "%f", &f)
+		return f
+	case json.Number:
+		f, _ := val.Float64()
+		return f
+	default:
+		return 0
+	}
 }
 
 func ParseTrade(marketID, outcome, tradeID string, price, size float64, side string) *TradeEvent {

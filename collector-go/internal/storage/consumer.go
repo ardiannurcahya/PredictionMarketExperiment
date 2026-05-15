@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
+	"github.com/ClickHouse/clickhouse-go/v2"
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
 
@@ -14,11 +17,14 @@ import (
 )
 
 type ClickHouseConsumer struct {
-	redisClient *redis.Client
-	config      *config.Config
-	logger      *zap.Logger
-	batchSize   int
+	redisClient   *redis.Client
+	conn          driver.Conn
+	config        *config.Config
+	logger        *zap.Logger
+	batchSize     int
 	flushInterval time.Duration
+	tradeBatch    []TradeRecord
+	orderbookBatch []OrderbookRecord
 }
 
 type TradeRecord struct {
@@ -44,12 +50,13 @@ type OrderbookRecord struct {
 }
 
 func NewClickHouseConsumer(config *config.Config, logger *zap.Logger) (*ClickHouseConsumer, error) {
-	opts, err := redis.ParseURL(config.Redis.URL)
+	// Connect to Redis
+	redisOpts, err := redis.ParseURL(config.Redis.URL)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse redis url: %w", err)
 	}
 
-	redisClient := redis.NewClient(opts)
+	redisClient := redis.NewClient(redisOpts)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -58,12 +65,57 @@ func NewClickHouseConsumer(config *config.Config, logger *zap.Logger) (*ClickHou
 		return nil, fmt.Errorf("failed to connect to redis: %w", err)
 	}
 
+	// Parse ClickHouse URL - remove http:// prefix if present
+	chURL := config.ClickHouse.URL
+	chURL = strings.TrimPrefix(chURL, "http://")
+	chURL = strings.TrimPrefix(chURL, "https://")
+	
+	// Use native protocol port (9000) instead of HTTP (8123)
+	// Split host:port and replace port
+	parts := strings.Split(chURL, ":")
+	if len(parts) == 2 {
+		chURL = parts[0] + ":9000"
+	}
+	
+	// Connect to ClickHouse
+	conn, err := clickhouse.Open(&clickhouse.Options{
+		Addr: []string{chURL},
+		Auth: clickhouse.Auth{
+			Database: config.ClickHouse.Database,
+			Username: config.ClickHouse.Username,
+			Password: config.ClickHouse.Password,
+		},
+		Settings: clickhouse.Settings{
+			"max_execution_time": 60,
+		},
+		DialTimeout: 10 * time.Second,
+		Compression: &clickhouse.Compression{
+			Method: clickhouse.CompressionLZ4,
+		},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to connect to clickhouse: %w", err)
+	}
+
+	// Test connection
+	if err := conn.Ping(ctx); err != nil {
+		return nil, fmt.Errorf("failed to ping clickhouse: %w", err)
+	}
+
+	logger.Info("Connected to ClickHouse",
+		zap.String("url", chURL),
+		zap.String("database", config.ClickHouse.Database),
+	)
+
 	return &ClickHouseConsumer{
-		redisClient:   redisClient,
-		config:        config,
-		logger:        logger,
-		batchSize:     config.ClickHouse.BatchSize,
-		flushInterval: config.ClickHouse.FlushInterval,
+		redisClient:    redisClient,
+		conn:           conn,
+		config:         config,
+		logger:         logger,
+		batchSize:      config.ClickHouse.BatchSize,
+		flushInterval:  config.ClickHouse.FlushInterval,
+		tradeBatch:     make([]TradeRecord, 0, config.ClickHouse.BatchSize),
+		orderbookBatch: make([]OrderbookRecord, 0, config.ClickHouse.BatchSize),
 	}, nil
 }
 
@@ -79,8 +131,15 @@ func (c *ClickHouseConsumer) Start(ctx context.Context) error {
 		go c.consumeStream(ctx, stream)
 	}
 
+	// Start batch flusher
+	go c.flushPeriodically(ctx)
+
 	<-ctx.Done()
 	c.logger.Info("Stopping ClickHouse consumer...")
+
+	// Flush remaining batches
+	c.flushTradeBatch(ctx)
+	c.flushOrderbookBatch(ctx)
 
 	return nil
 }
@@ -93,6 +152,7 @@ func (c *ClickHouseConsumer) consumeStream(ctx context.Context, stream string) {
 	consumerGroup := c.config.Redis.ConsumerGroup
 	consumerName := c.config.Redis.ConsumerName
 
+	// Create consumer group if not exists
 	c.redisClient.XGroupCreateMkStream(ctx, stream, consumerGroup, "0")
 
 	for {
@@ -128,6 +188,7 @@ func (c *ClickHouseConsumer) consumeStream(ctx context.Context, stream string) {
 }
 
 func (c *ClickHouseConsumer) processMessage(ctx context.Context, stream string, msg redis.XMessage) {
+	// Convert map values to JSON bytes for unmarshaling
 	data, err := json.Marshal(msg.Values)
 	if err != nil {
 		c.logger.Error("Failed to marshal message", zap.Error(err))
@@ -136,41 +197,191 @@ func (c *ClickHouseConsumer) processMessage(ctx context.Context, stream string, 
 
 	switch stream {
 	case c.config.Redis.Streams["trades"]:
-		var trade parser.TradeEvent
-		if err := json.Unmarshal(data, &trade); err != nil {
+		// Parse trade with flexible types
+		var rawTrade map[string]interface{}
+		if err := json.Unmarshal(data, &rawTrade); err != nil {
 			c.logger.Error("Failed to unmarshal trade", zap.Error(err))
 			return
 		}
-		c.insertTrade(ctx, trade)
+		
+		trade := parser.TradeEvent{
+			MarketID:  fmt.Sprintf("%v", rawTrade["market_id"]),
+			Outcome:   fmt.Sprintf("%v", rawTrade["outcome"]),
+			Price:     parser.ToFloat64(rawTrade["price"]),
+			Size:      parser.ToFloat64(rawTrade["size"]),
+			Side:      fmt.Sprintf("%v", rawTrade["side"]),
+			TradeID:   fmt.Sprintf("%v", rawTrade["trade_id"]),
+			Timestamp: time.Now().UTC(),
+		}
+		c.addTradeToBatch(trade)
 
 	case c.config.Redis.Streams["orderbook"]:
-		var orderbook parser.OrderbookEvent
-		if err := json.Unmarshal(data, &orderbook); err != nil {
+		// Parse orderbook with flexible types
+		var rawOrderbook map[string]interface{}
+		if err := json.Unmarshal(data, &rawOrderbook); err != nil {
 			c.logger.Error("Failed to unmarshal orderbook", zap.Error(err))
 			return
 		}
-		c.insertOrderbook(ctx, orderbook)
+		
+		bestBid := parser.ToFloat64(rawOrderbook["best_bid"])
+		bestAsk := parser.ToFloat64(rawOrderbook["best_ask"])
+		bidSize := parser.ToFloat64(rawOrderbook["bid_size"])
+		askSize := parser.ToFloat64(rawOrderbook["ask_size"])
+		midpoint := parser.ToFloat64(rawOrderbook["midpoint"])
+		spread := parser.ToFloat64(rawOrderbook["spread"])
+		
+		orderbook := parser.OrderbookEvent{
+			MarketID:  fmt.Sprintf("%v", rawOrderbook["market_id"]),
+			Outcome:   fmt.Sprintf("%v", rawOrderbook["outcome"]),
+			BestBid:   bestBid,
+			BestAsk:   bestAsk,
+			BidSize:   bidSize,
+			AskSize:   askSize,
+			Midpoint:  midpoint,
+			Spread:    spread,
+			Timestamp: time.Now().UTC(),
+		}
+		c.addOrderbookToBatch(orderbook)
 	}
 
+	// Acknowledge message
 	c.redisClient.XAck(ctx, stream, c.config.Redis.ConsumerGroup, msg.ID)
 }
 
-func (c *ClickHouseConsumer) insertTrade(ctx context.Context, trade parser.TradeEvent) {
-	c.logger.Debug("Inserting trade",
-		zap.String("market_id", trade.MarketID),
-		zap.String("outcome", trade.Outcome),
-		zap.Float64("price", trade.Price),
-	)
+func (c *ClickHouseConsumer) addTradeToBatch(trade parser.TradeEvent) {
+	record := TradeRecord{
+		Timestamp: trade.Timestamp,
+		MarketID:  trade.MarketID,
+		Outcome:   trade.Outcome,
+		Price:     trade.Price,
+		Size:      trade.Size,
+		Side:      trade.Side,
+		TradeID:   trade.TradeID,
+	}
+
+	c.tradeBatch = append(c.tradeBatch, record)
+
+	if len(c.tradeBatch) >= c.batchSize {
+		c.flushTradeBatch(context.Background())
+	}
 }
 
-func (c *ClickHouseConsumer) insertOrderbook(ctx context.Context, orderbook parser.OrderbookEvent) {
-	c.logger.Debug("Inserting orderbook",
-		zap.String("market_id", orderbook.MarketID),
-		zap.String("outcome", orderbook.Outcome),
-		zap.Float64("midpoint", orderbook.Midpoint),
+func (c *ClickHouseConsumer) addOrderbookToBatch(orderbook parser.OrderbookEvent) {
+	record := OrderbookRecord{
+		Timestamp: orderbook.Timestamp,
+		MarketID:  orderbook.MarketID,
+		Outcome:   orderbook.Outcome,
+		BestBid:   orderbook.BestBid,
+		BestAsk:   orderbook.BestAsk,
+		BidSize:   orderbook.BidSize,
+		AskSize:   orderbook.AskSize,
+		Midpoint:  orderbook.Midpoint,
+		Spread:    orderbook.Spread,
+	}
+
+	c.orderbookBatch = append(c.orderbookBatch, record)
+
+	if len(c.orderbookBatch) >= c.batchSize {
+		c.flushOrderbookBatch(context.Background())
+	}
+}
+
+func (c *ClickHouseConsumer) flushPeriodically(ctx context.Context) {
+	ticker := time.NewTicker(c.flushInterval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			c.flushTradeBatch(ctx)
+			c.flushOrderbookBatch(ctx)
+		}
+	}
+}
+
+func (c *ClickHouseConsumer) flushTradeBatch(ctx context.Context) {
+	if len(c.tradeBatch) == 0 {
+		return
+	}
+
+	batch, err := c.conn.PrepareBatch(ctx, "INSERT INTO polymarket_trades")
+	if err != nil {
+		c.logger.Error("Failed to prepare trade batch", zap.Error(err))
+		return
+	}
+
+	for _, record := range c.tradeBatch {
+		err := batch.Append(
+			record.Timestamp,
+			record.MarketID,
+			record.Outcome,
+			record.Price,
+			record.Size,
+			record.Side,
+			record.TradeID,
+		)
+		if err != nil {
+			c.logger.Error("Failed to append trade record", zap.Error(err))
+			continue
+		}
+	}
+
+	if err := batch.Send(); err != nil {
+		c.logger.Error("Failed to send trade batch", zap.Error(err))
+		return
+	}
+
+	c.logger.Info("Flushed trade batch",
+		zap.Int("count", len(c.tradeBatch)),
 	)
+
+	c.tradeBatch = c.tradeBatch[:0]
+}
+
+func (c *ClickHouseConsumer) flushOrderbookBatch(ctx context.Context) {
+	if len(c.orderbookBatch) == 0 {
+		return
+	}
+
+	batch, err := c.conn.PrepareBatch(ctx, "INSERT INTO polymarket_orderbook")
+	if err != nil {
+		c.logger.Error("Failed to prepare orderbook batch", zap.Error(err))
+		return
+	}
+
+	for _, record := range c.orderbookBatch {
+		err := batch.Append(
+			record.Timestamp,
+			record.MarketID,
+			record.Outcome,
+			record.BestBid,
+			record.BestAsk,
+			record.BidSize,
+			record.AskSize,
+			record.Midpoint,
+			record.Spread,
+		)
+		if err != nil {
+			c.logger.Error("Failed to append orderbook record", zap.Error(err))
+			continue
+		}
+	}
+
+	if err := batch.Send(); err != nil {
+		c.logger.Error("Failed to send orderbook batch", zap.Error(err))
+		return
+	}
+
+	c.logger.Info("Flushed orderbook batch",
+		zap.Int("count", len(c.orderbookBatch)),
+	)
+
+	c.orderbookBatch = c.orderbookBatch[:0]
 }
 
 func (c *ClickHouseConsumer) Close() error {
+	c.conn.Close()
 	return c.redisClient.Close()
 }
