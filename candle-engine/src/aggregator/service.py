@@ -96,27 +96,27 @@ class CandleAggregator:
                 self.config.redis.url,
                 decode_responses=True,
             )
-            # Test connection
             self.redis_client.ping()
             logger.info("Connected to Redis", url=self.config.redis.url)
-            
-            # Create consumer group if not exists
-            for stream_name in self.config.redis.streams.values():
-                try:
-                    self.redis_client.xgroup_create(
-                        stream_name,
-                        self.config.redis.consumer_group,
-                        id="0",
-                        mkstream=True,
-                    )
-                except redis.exceptions.ResponseError as e:
-                    if "BUSYGROUP" not in str(e):
-                        raise
-                    logger.debug("Consumer group already exists", stream=stream_name)
-                    
+            self._create_consumer_groups()
         except Exception as e:
             logger.error("Failed to connect to Redis", error=str(e))
             raise
+
+    def _create_consumer_groups(self) -> None:
+        """Create consumer groups for all streams."""
+        for stream_name in self.config.redis.streams.values():
+            try:
+                self.redis_client.xgroup_create(
+                    stream_name,
+                    self.config.redis.consumer_group,
+                    id="0",
+                    mkstream=True,
+                )
+            except redis.exceptions.ResponseError as e:
+                if "BUSYGROUP" not in str(e):
+                    logger.warning("Failed to create consumer group",
+                                   stream=stream_name, error=str(e))
 
     def _run(self) -> None:
         """Main processing loop."""
@@ -175,6 +175,15 @@ class CandleAggregator:
                 logger.error("Redis connection error", error=str(e))
                 time.sleep(5)
                 self._setup_redis()
+            except redis.exceptions.ResponseError as e:
+                if "NOGROUP" in str(e):
+                    logger.warning("Consumer group missing, recreating...")
+                    self._create_consumer_groups()
+                    time.sleep(1)
+                else:
+                    logger.error("Redis response error", error=str(e))
+                    self.metrics["errors"] += 1
+                    time.sleep(1)
             except Exception as e:
                 logger.error("Error in main loop", error=str(e))
                 self.metrics["errors"] += 1
