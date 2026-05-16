@@ -1,0 +1,127 @@
+# Data Fetch Stack — collector + candle-engine + trade-fetcher
+# Usage: docker compose -f docker-compose-fetch.yml up -d
+# Requires auth: echo $GITHUB_TOKEN | docker login ghcr.io -u ardiannurcahya --password-stdin
+
+services:
+  # Redis - Streaming & Caching
+  redis:
+    image: redis:7-alpine
+    container_name: polymarket-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+      - ./infra/redis/redis.conf:/usr/local/etc/redis/redis.conf
+    command: redis-server /usr/local/etc/redis/redis.conf
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - polymarket-net
+
+  # ClickHouse - Time-series Storage
+  clickhouse:
+    image: clickhouse/clickhouse-server:latest
+    container_name: polymarket-clickhouse
+    ports:
+      - "8123:8123"  # HTTP interface
+      - "9000:9000"  # Native protocol
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - ./infra/clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql
+    environment:
+      CLICKHOUSE_DB: polymarket
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - polymarket-net
+
+  # Collector - Real-time market data collection
+  # Image built by GitHub Actions from collector-go/
+  collector:
+    image: ghcr.io/ardiannurcahya/polymarket-ai-trading-experiment/collector:latest
+    container_name: polymarket-collector
+    environment:
+      - CONFIG_PATH=/app/config.yaml
+      - REDIS_URL=redis://redis:6379
+      - CLICKHOUSE_URL=http://clickhouse:8123
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+    ports:
+      - "9100:9100"
+    depends_on:
+      redis:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - polymarket-net
+
+  # Trade Fetcher - Collects trade data from Data API
+  trade-fetcher:
+    image: python:3.12-slim
+    container_name: polymarket-trade-fetcher
+    working_dir: /app
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - REQUEST_DELAY=2.0
+      - POLL_INTERVAL=60
+      - MAX_MARKETS=100
+    command: >
+      sh -c "pip install redis requests structlog clickhouse-connect &&
+             python -u /app/trade_fetcher.py"
+    volumes:
+      - ./candle-engine/scripts/trade_fetcher.py:/app/trade_fetcher.py:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - polymarket-net
+
+  # Candle Engine - Candle Aggregation Service
+  # Image built by GitHub Actions from candle-engine/
+  candle-engine:
+    image: ghcr.io/ardiannurcahya/polymarket-ai-trading-experiment/candle-engine:latest
+    container_name: polymarket-candle-engine
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - CLICKHOUSE_URL=http://clickhouse:8123
+      - CLICKHOUSE_DATABASE=polymarket
+      - CLICKHOUSE_USERNAME=default
+      - CLICKHOUSE_PASSWORD=
+      - LOG_LEVEL=info
+      - CANDLE_CONFIG_PATH=/app/config/candle_config.yaml
+    volumes:
+      - ./candle-engine/config:/app/config:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import redis; r = redis.from_url('redis://redis:6379'); r.ping()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - polymarket-net
+
+volumes:
+  redis_data:
+  clickhouse_data:
+
+networks:
+  polymarket-net:
+    driver: bridge

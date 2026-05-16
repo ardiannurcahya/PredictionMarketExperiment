@@ -1,5 +1,4 @@
-# Usage: docker compose up -d
-# Requires auth: echo $GITHUB_TOKEN | docker login ghcr.io -u ardiannurcahya --password-stdin
+version: '3.8'
 
 services:
   # Redis - Streaming & Caching
@@ -95,9 +94,10 @@ services:
       - polymarket-net
 
   # Collector - Real-time market data collection
-  # Image built by GitHub Actions from collector-go/
   collector:
-    image: ghcr.io/ardiannurcahya/polymarket-ai-trading-experiment/collector:latest
+    build:
+      context: ./collector-go
+      dockerfile: Dockerfile
     container_name: polymarket-collector
     environment:
       - CONFIG_PATH=/app/config.yaml
@@ -139,9 +139,10 @@ services:
       - polymarket-net
 
   # Candle Engine - Candle Aggregation Service
-  # Image built by GitHub Actions from candle-engine/
   candle-engine:
-    image: ghcr.io/ardiannurcahya/polymarket-ai-trading-experiment/candle-engine:latest
+    build:
+      context: ./candle-engine
+      dockerfile: Dockerfile
     container_name: polymarket-candle-engine
     environment:
       - REDIS_URL=redis://redis:6379
