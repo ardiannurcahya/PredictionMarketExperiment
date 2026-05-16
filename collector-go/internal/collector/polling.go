@@ -89,6 +89,9 @@ func (pm *PollingManager) pollOrderbook(ctx context.Context, market *api.Market,
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 
+	consecutiveErrors := 0
+	const maxConsecutiveErrors = 3
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -99,13 +102,25 @@ func (pm *PollingManager) pollOrderbook(ctx context.Context, market *api.Market,
 		case <-ticker.C:
 			orderbook, err := pm.clobClient.GetOrderbook(ctx, tokenID)
 			if err != nil {
-				pm.logger.Error("Failed to fetch orderbook",
-					zap.String("market", market.ID),
-					zap.String("token", tokenID),
-					zap.Error(err),
-				)
+				consecutiveErrors++
+				if consecutiveErrors <= maxConsecutiveErrors {
+					pm.logger.Error("Failed to fetch orderbook",
+						zap.String("market", market.ID),
+						zap.String("token", tokenID),
+						zap.Error(err),
+					)
+				}
+				if consecutiveErrors >= maxConsecutiveErrors {
+					pm.logger.Info("Stopping orderbook polling after consecutive failures",
+						zap.String("market", market.ID),
+						zap.String("token", tokenID),
+						zap.Int("errors", consecutiveErrors),
+					)
+					return
+				}
 				continue
 			}
+			consecutiveErrors = 0
 
 			bestBid, bestAsk, bidSize, askSize := api.GetBestBidAsk(orderbook)
 
@@ -160,6 +175,8 @@ func (pm *PollingManager) pollTrades(ctx context.Context, market *api.Market) {
 	defer ticker.Stop()
 
 	var lastTradeID string
+	consecutiveErrors := 0
+	const maxConsecutiveErrors = 3
 
 	for {
 		select {
@@ -171,12 +188,23 @@ func (pm *PollingManager) pollTrades(ctx context.Context, market *api.Market) {
 		case <-ticker.C:
 			trades, err := pm.dataClient.GetTrades(ctx, market.ID, 100)
 			if err != nil {
-				pm.logger.Error("Failed to fetch trades",
-					zap.String("market", market.ID),
-					zap.Error(err),
-				)
+				consecutiveErrors++
+				if consecutiveErrors <= maxConsecutiveErrors {
+					pm.logger.Error("Failed to fetch trades",
+						zap.String("market", market.ID),
+						zap.Error(err),
+					)
+				}
+				if consecutiveErrors >= maxConsecutiveErrors {
+					pm.logger.Info("Stopping trade polling after consecutive failures",
+						zap.String("market", market.ID),
+						zap.Int("errors", consecutiveErrors),
+					)
+					return
+				}
 				continue
 			}
+			consecutiveErrors = 0
 
 			newTrades := 0
 			for _, trade := range trades {
