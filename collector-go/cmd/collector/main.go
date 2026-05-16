@@ -21,13 +21,14 @@ import (
 )
 
 type App struct {
-	config    *config.Config
-	logger    *zap.Logger
-	discovery *collector.MarketDiscovery
-	polling   *collector.PollingManager
-	publisher *publisher.RedisPublisher
-	consumer  *storage.ClickHouseConsumer
-	server    *http.Server
+	config     *config.Config
+	logger     *zap.Logger
+	discovery  *collector.MarketDiscovery
+	polling    *collector.PollingManager
+	publisher  *publisher.RedisPublisher
+	consumer   *storage.ClickHouseConsumer
+	resolution *collector.ResolutionCollector
+	server     *http.Server
 }
 
 func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
@@ -47,14 +48,16 @@ func NewApp(cfg *config.Config, logger *zap.Logger) (*App, error) {
 
 	discovery := collector.NewMarketDiscovery(gammaClient, cfg, logger)
 	polling := collector.NewPollingManager(clobClient, dataClient, discovery, pub, cfg, logger)
+	resolution := collector.NewResolutionCollector(gammaClient, discovery, consumer, logger)
 
 	return &App{
-		config:    cfg,
-		logger:    logger,
-		discovery: discovery,
-		polling:   polling,
-		publisher: pub,
-		consumer:  consumer,
+		config:     cfg,
+		logger:     logger,
+		discovery:  discovery,
+		polling:    polling,
+		publisher:  pub,
+		consumer:   consumer,
+		resolution: resolution,
 	}, nil
 }
 
@@ -86,6 +89,9 @@ func (a *App) Start(ctx context.Context) error {
 		defer pollingWg.Done()
 		a.polling.StartPolling(ctx)
 	}()
+
+	// Start resolution collector
+	go a.resolution.Run(ctx)
 
 	a.logger.Info("Collector started successfully")
 

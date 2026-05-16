@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"go.uber.org/zap"
@@ -19,26 +20,36 @@ type GammaClient struct {
 	limiter *rate.Limiter
 }
 
+type MarketEvent struct {
+	ID         string `json:"id"`
+	Slug       string `json:"slug"`
+	Title      string `json:"title"`
+	SeriesSlug string `json:"seriesSlug"`
+	ClosedTime string `json:"closedTime"`
+}
+
 type Market struct {
-	ID             string   `json:"id"`
-	Question       string   `json:"question"`
-	Description    string   `json:"description"`
-	Outcomes       string   `json:"outcomes"`
-	OutcomePrices  string   `json:"outcomePrices"`
-	Volume         string   `json:"volume"`
-	Liquidity      string   `json:"liquidity"`
-	StartDate      string   `json:"startDate"`
-	EndDate        string   `json:"endDate"`
-	Closed         bool     `json:"closed"`
-	Active         bool     `json:"active"`
-	Tags           []string `json:"tags"`
-	ConditionID    string   `json:"conditionId"`
-	TokenIDs       string   `json:"clobTokenIds"`
-	Slug           string   `json:"slug"`
-	Spread         float64  `json:"spread"`
-	BestBid        float64  `json:"bestBid"`
-	BestAsk        float64  `json:"bestAsk"`
-	LastTradePrice float64  `json:"lastTradePrice"`
+	ID             string        `json:"id"`
+	Question       string        `json:"question"`
+	Description    string        `json:"description"`
+	Outcomes       string        `json:"outcomes"`
+	OutcomePrices  string        `json:"outcomePrices"`
+	Volume         string        `json:"volume"`
+	Liquidity      string        `json:"liquidity"`
+	StartDate      string        `json:"startDate"`
+	EndDate        string        `json:"endDate"`
+	Closed         bool          `json:"closed"`
+	ClosedTime     string        `json:"closedTime"`
+	Active         bool          `json:"active"`
+	Tags           []string      `json:"tags"`
+	ConditionID    string        `json:"conditionId"`
+	TokenIDs       string        `json:"clobTokenIds"`
+	Slug           string        `json:"slug"`
+	Spread         float64       `json:"spread"`
+	BestBid        float64       `json:"bestBid"`
+	BestAsk        float64       `json:"bestAsk"`
+	LastTradePrice float64       `json:"lastTradePrice"`
+	Events         []MarketEvent `json:"events"`
 }
 
 type MarketsResponse struct {
@@ -256,4 +267,125 @@ func (c *GammaClient) GetBTCMarkets(ctx context.Context) ([]Market, error) {
 	)
 
 	return btcMarkets, nil
+}
+
+func (c *GammaClient) GetMarketsByIDs(ctx context.Context, ids []string) ([]Market, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	if err := c.limiter.Wait(ctx); err != nil {
+		return nil, fmt.Errorf("rate limit wait failed: %w", err)
+	}
+
+	var parts []string
+	for _, id := range ids {
+		parts = append(parts, fmt.Sprintf("id=%s", id))
+	}
+
+	url := fmt.Sprintf("%s/markets?%s&limit=%d&closed=true", c.baseURL, strings.Join(parts, "&"), len(ids))
+
+	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch markets: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return nil, fmt.Errorf("unexpected status %d: %s", resp.StatusCode, string(body))
+	}
+
+	var markets []Market
+	if err := json.NewDecoder(resp.Body).Decode(&markets); err != nil {
+		return nil, fmt.Errorf("failed to decode response: %w", err)
+	}
+
+	return markets, nil
+}
+
+type Resolution struct {
+	MarketID   string
+	Winner     string
+	Slug       string
+	ResolvedAt string
+	SeriesSlug string
+}
+
+func (m *Market) ParseResolution() *Resolution {
+	if !m.Closed {
+		return nil
+	}
+
+	prices, err := m.ParseOutcomePrices()
+	if err != nil || len(prices) != 2 {
+		return nil
+	}
+
+	outcomes, err := m.ParseOutcomes()
+	if err != nil || len(outcomes) != 2 {
+		return nil
+	}
+
+	var winner string
+	if prices[0] > prices[1] {
+		winner = outcomes[0]
+	} else if prices[1] > prices[0] {
+		winner = outcomes[1]
+	} else {
+		return nil
+	}
+
+	resolvedAt := m.ClosedTime
+	if resolvedAt == "" && len(m.Events) > 0 {
+		resolvedAt = m.Events[0].ClosedTime
+	}
+
+	r := &Resolution{
+		MarketID:   m.ID,
+		Winner:     winner,
+		ResolvedAt: resolvedAt,
+		Slug:       m.Slug,
+	}
+
+	if len(m.Events) > 0 {
+		r.SeriesSlug = m.Events[0].SeriesSlug
+	}
+
+	return r
+}
+
+func (c *GammaClient) GetResolvedMarkets(ctx context.Context, marketIDs []string) ([]Resolution, error) {
+	const batchSize = 50
+	var resolutions []Resolution
+
+	for i := 0; i < len(marketIDs); i += batchSize {
+		end := i + batchSize
+		if end > len(marketIDs) {
+			end = len(marketIDs)
+		}
+		chunk := marketIDs[i:end]
+
+		markets, err := c.GetMarketsByIDs(ctx, chunk)
+		if err != nil {
+			c.logger.Error("Failed to fetch markets chunk",
+				zap.Error(err),
+				zap.Int("offset", i),
+				zap.Int("chunk_size", len(chunk)),
+			)
+			continue
+		}
+
+		for _, m := range markets {
+			r := m.ParseResolution()
+			if r != nil {
+				resolutions = append(resolutions, *r)
+			}
+		}
+	}
+	return resolutions, nil
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
 
+	"github.com/polymarket-trading/collector-go/internal/api"
 	"github.com/polymarket-trading/collector-go/internal/config"
 	"github.com/polymarket-trading/collector-go/internal/parser"
 )
@@ -384,4 +385,42 @@ func (c *ClickHouseConsumer) flushOrderbookBatch(ctx context.Context) {
 func (c *ClickHouseConsumer) Close() error {
 	c.conn.Close()
 	return c.redisClient.Close()
+}
+
+func (c *ClickHouseConsumer) InsertResolutions(ctx context.Context, resolutions []api.Resolution) error {
+	if len(resolutions) == 0 {
+		return nil
+	}
+
+	batch, err := c.conn.PrepareBatch(ctx, "INSERT INTO market_resolutions")
+	if err != nil {
+		return fmt.Errorf("failed to prepare resolutions batch: %w", err)
+	}
+
+	for _, r := range resolutions {
+		resolvedAt := time.Now().UTC()
+		if r.ResolvedAt != "" {
+			if t, err := time.Parse(time.RFC3339, r.ResolvedAt); err == nil {
+				resolvedAt = t
+			} else if t, err := time.Parse("2006-01-02T15:04:05Z", r.ResolvedAt); err == nil {
+				resolvedAt = t
+			}
+		}
+		if err := batch.Append(resolvedAt, r.MarketID, strings.ToUpper(r.Winner), r.SeriesSlug); err != nil {
+			c.logger.Error("Failed to append resolution",
+				zap.String("market_id", r.MarketID),
+				zap.Error(err),
+			)
+			continue
+		}
+	}
+
+	if err := batch.Send(); err != nil {
+		return fmt.Errorf("failed to send resolutions batch: %w", err)
+	}
+
+	c.logger.Info("Inserted market resolutions",
+		zap.Int("count", len(resolutions)),
+	)
+	return nil
 }

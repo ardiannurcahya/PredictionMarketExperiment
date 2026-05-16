@@ -33,6 +33,15 @@ PARTITION BY toYYYYMM(timestamp)
 ORDER BY (timestamp, market_id, outcome)
 TTL timestamp + INTERVAL 90 DAY;
 
+-- Market resolutions (final UP/DOWN outcome)
+CREATE TABLE IF NOT EXISTS polymarket.market_resolutions (
+    resolved_at DateTime64(3),
+    market_id String,
+    winner Enum8('UP' = 1, 'DOWN' = 0),
+    series_slug String
+) ENGINE = MergeTree()
+ORDER BY (resolved_at, market_id);
+
 -- Polymarket candles table
 CREATE TABLE IF NOT EXISTS polymarket.polymarket_candles (
     timestamp DateTime64(3),
