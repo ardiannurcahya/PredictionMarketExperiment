@@ -1,4 +1,5 @@
-version: '3.8'
+# Usage: docker compose up -d
+# Requires auth: echo $GITHUB_TOKEN | docker login ghcr.io -u ardiannurcahya --password-stdin
 
 services:
   # Redis - Streaming & Caching
@@ -17,6 +18,8 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
+    networks:
+      - polymarket-net
 
   # ClickHouse - Time-series Storage
   clickhouse:
@@ -37,6 +40,8 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
+    networks:
+      - polymarket-net
 
   # Grafana - Monitoring Dashboard
   grafana:
@@ -53,6 +58,8 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
       GF_INSTALL_PLUGINS: grafana-clickhouse-datasource
     restart: unless-stopped
+    networks:
+      - polymarket-net
 
   # Prometheus - Metrics Collection
   prometheus:
@@ -71,6 +78,8 @@ services:
       - '--storage.tsdb.retention.time=200h'
       - '--web.enable-lifecycle'
     restart: unless-stopped
+    networks:
+      - polymarket-net
 
   # MLflow - Experiment Tracking
   mlflow:
@@ -82,12 +91,13 @@ services:
       - mlflow_data:/mlflow
     command: mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri sqlite:///mlflow/mlflow.db --default-artifact-root /mlflow/artifacts
     restart: unless-stopped
+    networks:
+      - polymarket-net
 
   # Collector - Real-time market data collection
+  # Image built by GitHub Actions from collector-go/
   collector:
-    build:
-      context: ./collector-go
-      dockerfile: Dockerfile
+    image: ghcr.io/ardiannurcahya/polymarket-ai-trading-experiment/collector:latest
     container_name: polymarket-collector
     environment:
       - CONFIG_PATH=/app/config.yaml
@@ -103,6 +113,8 @@ services:
       clickhouse:
         condition: service_healthy
     restart: unless-stopped
+    networks:
+      - polymarket-net
 
   # Trade Fetcher - Collects trade data from Data API
   trade-fetcher:
@@ -123,12 +135,13 @@ services:
       redis:
         condition: service_healthy
     restart: unless-stopped
+    networks:
+      - polymarket-net
 
   # Candle Engine - Candle Aggregation Service
+  # Image built by GitHub Actions from candle-engine/
   candle-engine:
-    build:
-      context: ./candle-engine
-      dockerfile: Dockerfile
+    image: ghcr.io/ardiannurcahya/polymarket-ai-trading-experiment/candle-engine:latest
     container_name: polymarket-candle-engine
     environment:
       - REDIS_URL=redis://redis:6379
@@ -152,6 +165,8 @@ services:
       retries: 3
       start_period: 10s
     restart: unless-stopped
+    networks:
+      - polymarket-net
 
 volumes:
   redis_data:
@@ -159,3 +174,7 @@ volumes:
   grafana_data:
   prometheus_data:
   mlflow_data:
+
+networks:
+  polymarket-net:
+    driver: bridge
