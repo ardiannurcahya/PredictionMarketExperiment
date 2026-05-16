@@ -44,6 +44,28 @@ services:
     networks:
       - polymarket-net
 
+  # Auto-migration — ensures latest schema on existing volumes
+  clickhouse-migrate:
+    image: clickhouse/clickhouse-server:latest
+    container_name: polymarket-clickhouse-migrate
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+    entrypoint:
+      - clickhouse-client
+      - --host=clickhouse
+      - --query
+    command: >
+      CREATE TABLE IF NOT EXISTS polymarket.market_resolutions (
+        resolved_at DateTime64(3),
+        market_id String,
+        winner Enum8('UP' = 1, 'DOWN' = 0),
+        series_slug String
+      ) ENGINE = MergeTree()
+      ORDER BY (resolved_at, market_id)
+    networks:
+      - polymarket-net
+
   # Collector - Real-time market data collection
   # Image built by GitHub Actions from collector-go/
   collector:
