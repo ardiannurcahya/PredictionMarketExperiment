@@ -23,8 +23,8 @@ type Market struct {
 	ID             string   `json:"id"`
 	Question       string   `json:"question"`
 	Description    string   `json:"description"`
-	Outcomes       string   `json:"outcomes"`      // JSON string like "[\"Yes\", \"No\"]"
-	OutcomePrices  string   `json:"outcomePrices"`  // JSON string like "[\"0.535\", \"0.465\"]"
+	Outcomes       string   `json:"outcomes"`
+	OutcomePrices  string   `json:"outcomePrices"`
 	Volume         string   `json:"volume"`
 	Liquidity      string   `json:"liquidity"`
 	StartDate      string   `json:"startDate"`
@@ -33,7 +33,8 @@ type Market struct {
 	Active         bool     `json:"active"`
 	Tags           []string `json:"tags"`
 	ConditionID    string   `json:"conditionId"`
-	TokenIDs       string   `json:"clobTokenIds"`   // JSON string like "[\"token1\", \"token2\"]"
+	TokenIDs       string   `json:"clobTokenIds"`
+	Slug           string   `json:"slug"`
 	Spread         float64  `json:"spread"`
 	BestBid        float64  `json:"bestBid"`
 	BestAsk        float64  `json:"bestAsk"`
@@ -45,7 +46,6 @@ type MarketsResponse struct {
 	Total   int      `json:"total"`
 }
 
-// ParseOutcomes parses the JSON string outcomes into a slice
 func (m *Market) ParseOutcomes() ([]string, error) {
 	var outcomes []string
 	if err := json.Unmarshal([]byte(m.Outcomes), &outcomes); err != nil {
@@ -54,7 +54,6 @@ func (m *Market) ParseOutcomes() ([]string, error) {
 	return outcomes, nil
 }
 
-// ParseTokenIDs parses the JSON string token IDs into a slice
 func (m *Market) ParseTokenIDs() ([]string, error) {
 	var tokenIDs []string
 	if err := json.Unmarshal([]byte(m.TokenIDs), &tokenIDs); err != nil {
@@ -63,13 +62,12 @@ func (m *Market) ParseTokenIDs() ([]string, error) {
 	return tokenIDs, nil
 }
 
-// ParseOutcomePrices parses the JSON string outcome prices into a slice
 func (m *Market) ParseOutcomePrices() ([]float64, error) {
 	var pricesStr []string
 	if err := json.Unmarshal([]byte(m.OutcomePrices), &pricesStr); err != nil {
 		return nil, fmt.Errorf("failed to parse outcome prices: %w", err)
 	}
-	
+
 	prices := make([]float64, len(pricesStr))
 	for i, s := range pricesStr {
 		var p float64
@@ -88,7 +86,7 @@ func NewGammaClient(baseURL string, logger *zap.Logger) *GammaClient {
 			Timeout: 30 * time.Second,
 		},
 		logger:  logger,
-		limiter: rate.NewLimiter(rate.Limit(10), 20), // 10 requests per second, burst 20
+		limiter: rate.NewLimiter(rate.Limit(10), 20),
 	}
 }
 
@@ -119,11 +117,6 @@ func (c *GammaClient) GetMarkets(ctx context.Context, tag string) ([]Market, err
 	if err := json.NewDecoder(resp.Body).Decode(&markets); err != nil {
 		return nil, fmt.Errorf("failed to decode response: %w", err)
 	}
-
-	c.logger.Info("Fetched markets from Gamma API",
-		zap.String("tag", tag),
-		zap.Int("count", len(markets)),
-	)
 
 	return markets, nil
 }
@@ -159,22 +152,107 @@ func (c *GammaClient) GetMarketByID(ctx context.Context, marketID string) (*Mark
 	return &market, nil
 }
 
-func (c *GammaClient) GetBTCMarkets(ctx context.Context) ([]Market, error) {
-	markets, err := c.GetMarkets(ctx, "btc")
+func (c *GammaClient) GetMarketBySlug(ctx context.Context, slug string) (*Market, error) {
+	if err := c.limiter.Wait(ctx); err != nil {
+		return nil, fmt.Errorf("rate limit wait failed: %w", err)
+	}
+
+	url := fmt.Sprintf("%s/markets?slug=%s&limit=1", c.baseURL, slug)
+
+	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch market by slug: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return nil, fmt.Errorf("unexpected status %d: %s", resp.StatusCode, string(body))
+	}
+
+	var markets []Market
+	if err := json.NewDecoder(resp.Body).Decode(&markets); err != nil {
+		return nil, fmt.Errorf("failed to decode response: %w", err)
+	}
+
+	if len(markets) == 0 {
+		return nil, nil
+	}
+
+	return &markets[0], nil
+}
+
+func (c *GammaClient) GetBTCMarkets(ctx context.Context) ([]Market, error) {
+	// BTC UP/DOWN markets use slug pattern: btc-updown-{5m|15m}-{epoch}
+	// Epochs are aligned to the timeframe boundary (UTC).
+	// 1h series does not exist on Polymarket.
+	now := time.Now().Unix()
+
+	type pattern struct {
+		tf     string
+		period int64
+	}
+	patterns := []pattern{
+		{"5m", 300},
+		{"15m", 900},
 	}
 
 	var btcMarkets []Market
-	for _, market := range markets {
-		if market.Active && !market.Closed {
-			btcMarkets = append(btcMarkets, market)
+	seen := make(map[string]bool)
+
+	for _, p := range patterns {
+		base := now - (now % p.period)
+
+		c.logger.Info("Searching BTC markets by slug",
+			zap.String("timeframe", p.tf),
+			zap.Int64("base_epoch", base),
+		)
+
+		// Search a window of ±lookback epochs around the current time.
+		// Polymarket creates these markets ~24h before start time.
+		lookback := int64(6)
+		lookahead := int64(12)
+
+		for i := -lookback; i <= lookahead; i++ {
+			epoch := base + (i * p.period)
+
+			slug := fmt.Sprintf("btc-updown-%s-%d", p.tf, epoch)
+			market, err := c.GetMarketBySlug(ctx, slug)
+			if err != nil {
+				continue
+			}
+			if market == nil {
+				continue
+			}
+			if seen[market.ID] {
+				continue
+			}
+
+			if !market.Active || market.Closed {
+				continue
+			}
+
+			// Must have exactly 2 tokens
+			tokenIDs, err := market.ParseTokenIDs()
+			if err != nil || len(tokenIDs) != 2 {
+				continue
+			}
+
+			seen[market.ID] = true
+			btcMarkets = append(btcMarkets, *market)
 		}
 	}
 
-	c.logger.Info("Filtered active BTC markets",
-		zap.Int("total", len(markets)),
-		zap.Int("active", len(btcMarkets)),
+	c.logger.Info("Discovered BTC UP/DOWN markets by slug",
+		zap.Int("total", len(btcMarkets)),
 	)
 
 	return btcMarkets, nil
