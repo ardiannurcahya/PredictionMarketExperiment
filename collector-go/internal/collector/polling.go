@@ -14,14 +14,16 @@ import (
 )
 
 type PollingManager struct {
-	clobClient  *api.CLOBClient
-	dataClient  *api.DataClient
-	discovery   *MarketDiscovery
-	publisher   *publisher.RedisPublisher
-	config      *config.Config
-	logger      *zap.Logger
-	mu          sync.RWMutex
-	activeTasks map[string]context.CancelFunc
+	clobClient    *api.CLOBClient
+	dataClient    *api.DataClient
+	discovery     *MarketDiscovery
+	publisher     *publisher.RedisPublisher
+	config        *config.Config
+	logger        *zap.Logger
+	mu            sync.RWMutex
+	activeTasks   map[string]context.CancelFunc
+	polledTokens  map[string]bool
+	polledMarkets map[string]bool
 }
 
 func NewPollingManager(
@@ -33,51 +35,68 @@ func NewPollingManager(
 	logger *zap.Logger,
 ) *PollingManager {
 	return &PollingManager{
-		clobClient:  clobClient,
-		dataClient:  dataClient,
-		discovery:   discovery,
-		publisher:   publisher,
-		config:      config,
-		logger:      logger,
-		activeTasks: make(map[string]context.CancelFunc),
+		clobClient:    clobClient,
+		dataClient:    dataClient,
+		discovery:     discovery,
+		publisher:     publisher,
+		config:        config,
+		logger:        logger,
+		activeTasks:   make(map[string]context.CancelFunc),
+		polledTokens:  make(map[string]bool),
+		polledMarkets: make(map[string]bool),
 	}
 }
 
 func (pm *PollingManager) StartPolling(ctx context.Context) {
-	pm.logger.Info("Starting polling manager...")
+	pm.logger.Info("Starting polling manager (continuous mode)...")
 
+	ticker := time.NewTicker(30 * time.Second)
+	defer ticker.Stop()
+
+	for {
+		pm.startPollersForNewMarkets(ctx)
+
+		select {
+		case <-ctx.Done():
+			pm.logger.Info("Stopping polling manager")
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func (pm *PollingManager) startPollersForNewMarkets(ctx context.Context) {
 	markets := pm.discovery.GetAllMarkets()
-	var wg sync.WaitGroup
 
 	for _, market := range markets {
 		tokenIDs, err := market.ParseTokenIDs()
 		if err != nil {
-			pm.logger.Error("Failed to parse token IDs",
-				zap.String("market", market.ID),
-				zap.Error(err),
-			)
 			continue
 		}
 
-		for _, tokenID := range tokenIDs {
-			wg.Add(2)
-			go func(m *api.Market, tid string) {
-				defer wg.Done()
-				pm.pollOrderbook(ctx, m, tid)
-			}(market, tokenID)
+		pm.mu.Lock()
 
-			go func(m *api.Market) {
-				defer wg.Done()
-				pm.pollTrades(ctx, m)
-			}(market)
+		for _, tokenID := range tokenIDs {
+			key := market.ID + ":" + tokenID
+			if !pm.polledTokens[key] {
+				pm.polledTokens[key] = true
+				go pm.pollOrderbook(ctx, market, tokenID)
+			}
 		}
+
+		if !pm.polledMarkets[market.ID] {
+			pm.polledMarkets[market.ID] = true
+			go pm.pollTrades(ctx, market)
+		}
+
+		pm.mu.Unlock()
 	}
 
-	pm.logger.Info("All polling tasks started",
+	pm.logger.Debug("Polling refresh",
 		zap.Int("markets", len(markets)),
+		zap.Int("active_tokens", len(pm.polledTokens)),
+		zap.Int("active_markets_trades", len(pm.polledMarkets)),
 	)
-
-	wg.Wait()
 }
 
 func (pm *PollingManager) pollOrderbook(ctx context.Context, market *api.Market, tokenID string) {
@@ -90,7 +109,6 @@ func (pm *PollingManager) pollOrderbook(ctx context.Context, market *api.Market,
 	defer ticker.Stop()
 
 	consecutiveErrors := 0
-	const maxConsecutiveErrors = 3
 
 	for {
 		select {
@@ -103,20 +121,18 @@ func (pm *PollingManager) pollOrderbook(ctx context.Context, market *api.Market,
 			orderbook, err := pm.clobClient.GetOrderbook(ctx, tokenID)
 			if err != nil {
 				consecutiveErrors++
-				if consecutiveErrors <= maxConsecutiveErrors {
+				if consecutiveErrors <= 3 {
 					pm.logger.Error("Failed to fetch orderbook",
 						zap.String("market", market.ID),
 						zap.String("token", tokenID),
+						zap.Int("attempt", consecutiveErrors),
 						zap.Error(err),
 					)
-				}
-				if consecutiveErrors >= maxConsecutiveErrors {
-					pm.logger.Info("Stopping orderbook polling after consecutive failures",
+				} else if consecutiveErrors%30 == 0 {
+					pm.logger.Debug("Orderbook still unavailable",
 						zap.String("market", market.ID),
-						zap.String("token", tokenID),
-						zap.Int("errors", consecutiveErrors),
+						zap.Int("consecutive_errors", consecutiveErrors),
 					)
-					return
 				}
 				continue
 			}
@@ -126,19 +142,11 @@ func (pm *PollingManager) pollOrderbook(ctx context.Context, market *api.Market,
 
 			outcomes, err := market.ParseOutcomes()
 			if err != nil {
-				pm.logger.Error("Failed to parse outcomes",
-					zap.String("market", market.ID),
-					zap.Error(err),
-				)
 				continue
 			}
 
 			tokenIDs, err := market.ParseTokenIDs()
 			if err != nil {
-				pm.logger.Error("Failed to parse token IDs",
-					zap.String("market", market.ID),
-					zap.Error(err),
-				)
 				continue
 			}
 
@@ -155,13 +163,6 @@ func (pm *PollingManager) pollOrderbook(ctx context.Context, market *api.Market,
 					zap.Error(err),
 				)
 			}
-
-			pm.logger.Debug("Published orderbook",
-				zap.String("market", market.ID),
-				zap.String("outcome", outcome),
-				zap.Float64("midpoint", event.Midpoint),
-				zap.Float64("spread", event.Spread),
-			)
 		}
 	}
 }
@@ -176,7 +177,6 @@ func (pm *PollingManager) pollTrades(ctx context.Context, market *api.Market) {
 
 	var lastTradeID string
 	consecutiveErrors := 0
-	const maxConsecutiveErrors = 3
 
 	for {
 		select {
@@ -189,18 +189,17 @@ func (pm *PollingManager) pollTrades(ctx context.Context, market *api.Market) {
 			trades, err := pm.dataClient.GetTrades(ctx, market.ID, 100)
 			if err != nil {
 				consecutiveErrors++
-				if consecutiveErrors <= maxConsecutiveErrors {
+				if consecutiveErrors <= 3 {
 					pm.logger.Error("Failed to fetch trades",
 						zap.String("market", market.ID),
+						zap.Int("attempt", consecutiveErrors),
 						zap.Error(err),
 					)
-				}
-				if consecutiveErrors >= maxConsecutiveErrors {
-					pm.logger.Info("Stopping trade polling after consecutive failures",
+				} else if consecutiveErrors%20 == 0 {
+					pm.logger.Debug("Trades still unavailable",
 						zap.String("market", market.ID),
-						zap.Int("errors", consecutiveErrors),
+						zap.Int("consecutive_errors", consecutiveErrors),
 					)
-					return
 				}
 				continue
 			}
