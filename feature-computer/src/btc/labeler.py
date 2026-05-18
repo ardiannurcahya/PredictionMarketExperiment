@@ -42,21 +42,24 @@ class LabelGenerator:
                 logger.error("Failed to generate label",
                              market_id=resolution.get("market_id"), error=str(e))
 
+        if count == 0 and newly_resolved:
+            logger.info("No labels generated — BTC price data may not cover resolution timestamps yet",
+                       candidates=len(newly_resolved))
+
         return count
 
     def _fetch_newly_resolved(self) -> list[dict]:
         """Fetch market resolutions that need labels."""
         query = """
         SELECT
-            mr.market_id,
-            mr.winner,
-            mr.series_slug,
-            mr.resolved_at
-        FROM market_resolutions mr
-        LEFT JOIN labels l ON mr.market_id = l.market_id
-        WHERE l.market_id IS NULL
-          AND mr.resolved_at IS NOT NULL
-        ORDER BY mr.resolved_at DESC
+            market_id,
+            winner,
+            series_slug,
+            resolved_at
+        FROM market_resolutions
+        WHERE resolved_at IS NOT NULL
+          AND market_id NOT IN (SELECT market_id FROM labels)
+        ORDER BY resolved_at DESC
         LIMIT 50
         """
         result = self.ch.query(query)
