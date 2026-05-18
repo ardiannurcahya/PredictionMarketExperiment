@@ -1,0 +1,69 @@
+# Feature Computer Service Configuration
+
+# Redis configuration
+redis:
+  url: "${REDIS_URL:-redis://localhost:6379}"
+  streams:
+    trades: "market:trades"
+    orderbook: "market:orderbook"
+    candles: "market:candles"
+  consumer_group: "feature-computer"
+  consumer_name: "feature-computer-1"
+  feature_cache_prefix: "feature"
+  feature_cache_ttl_seconds: 7200  # 2h, covers longest market
+  checkpoint_stream: "market:feature_checkpoint"
+
+# ClickHouse configuration
+clickhouse:
+  url: "${CLICKHOUSE_URL:-http://localhost:8123}"
+  database: "${CLICKHOUSE_DATABASE:-polymarket}"
+  username: "${CLICKHOUSE_USERNAME:-default}"
+  password: "${CLICKHOUSE_PASSWORD:-}"
+  batch_size: 100
+  flush_interval_seconds: 5
+  features_table: "features_eav"
+
+# BTC feed configuration
+btc:
+  enabled: true
+  source: "${BTC_SOURCE:-binance}"
+  symbol: "BTCUSDT"
+  interval: "1m"
+  poll_interval_seconds: 60
+  base_url: "https://api.binance.com"
+  fallback_url: "https://api.coinbase.com"
+  # Chainlink oracle address on Polygon for cross-validation
+  chainlink_oracle: "0xF4030086522a5bEEa4988F8cA5B36dbC97BeE88c"
+  btc_prices_table: "btc_prices"
+
+# Label generation
+labeling:
+  enabled: true
+  poll_interval_seconds: 60
+  labels_table: "labels"
+  min_oracle_confirmations: 1
+
+# Feature computation
+computation:
+  # Batch size for Redis stream reads
+  stream_batch_size: 100
+  # Block timeout for XREADGROUP (ms)
+  stream_block_ms: 5000
+  # How often to emit a checkpoint (seconds)
+  checkpoint_interval_seconds: 30
+  # How often to log metrics (seconds)
+  metrics_log_interval_seconds: 60
+  # Stale state timeout — remove state for markets not seen in this many seconds
+  stale_state_timeout_seconds: 7200
+
+# Monitoring
+monitoring:
+  enabled: true
+  metrics_port: 9105
+  health_check_interval_seconds: 10
+
+# Logging
+logging:
+  level: "${LOG_LEVEL:-info}"
+  format: "json"
+  output: "stdout"

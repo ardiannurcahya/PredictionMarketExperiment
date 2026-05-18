@@ -1,0 +1,257 @@
+# Feature Registry — canonical definition of every feature.
+# Drives both streaming and batch computation paths.
+# Version bumps when computation logic, parameters, or inputs change.
+
+version: 1
+
+feature_groups:
+
+  odds:
+    description: "Core odds/midpoint features"
+    features:
+      - name: odds_level
+        version: v1
+        description: "Current midpoint probability"
+        inputs: ["orderbook.midpoint"]
+        computation: snapshot
+        output_type: float64
+        valid_range: [0.0, 1.0]
+
+      - name: odds_momentum_1
+        version: v1
+        description: "Midpoint change over 1 period"
+        inputs: ["orderbook.midpoint"]
+        computation: momentum
+        params: {periods: 1}
+        output_type: float64
+        valid_range: [-1.0, 1.0]
+
+      - name: odds_momentum_3
+        version: v1
+        description: "Midpoint change over 3 periods"
+        inputs: ["orderbook.midpoint"]
+        computation: momentum
+        params: {periods: 3}
+        output_type: float64
+        valid_range: [-1.0, 1.0]
+
+      - name: odds_momentum_5
+        version: v1
+        description: "Midpoint change over 5 periods"
+        inputs: ["orderbook.midpoint"]
+        computation: momentum
+        params: {periods: 5}
+        output_type: float64
+        valid_range: [-1.0, 1.0]
+
+      - name: odds_volatility_10
+        version: v1
+        description: "Rolling std of midpoint returns, 10-period window"
+        inputs: ["orderbook.midpoint"]
+        computation: rolling_std
+        params: {window: 10}
+        output_type: float64
+        valid_range: [0.0, 1.0]
+
+      - name: odds_volatility_20
+        version: v1
+        description: "Rolling std of midpoint returns, 20-period window"
+        inputs: ["orderbook.midpoint"]
+        computation: rolling_std
+        params: {window: 20}
+        output_type: float64
+        valid_range: [0.0, 1.0]
+
+      - name: odds_ema
+        version: v1
+        description: "EMA of midpoint, alpha=0.1"
+        inputs: ["orderbook.midpoint"]
+        computation: ema
+        params: {alpha: 0.1}
+        output_type: float64
+        valid_range: [0.0, 1.0]
+
+      - name: odds_ema_fast
+        version: v1
+        description: "Fast EMA of midpoint, alpha=0.3"
+        inputs: ["orderbook.midpoint"]
+        computation: ema
+        params: {alpha: 0.3}
+        output_type: float64
+        valid_range: [0.0, 1.0]
+
+      - name: odds_ema_crossover
+        version: v1
+        description: "Fast EMA minus slow EMA — directional signal"
+        inputs: ["odds_ema_fast", "odds_ema"]
+        computation: derived
+        params: {formula: "odds_ema_fast - odds_ema"}
+        output_type: float64
+        valid_range: [-1.0, 1.0]
+        depends_on: ["odds_ema_fast", "odds_ema"]
+
+      - name: odds_path_smoothness
+        version: v1
+        description: "Fraction of last N periods midpoint moved in same direction"
+        inputs: ["orderbook.midpoint"]
+        computation: serial_correlation
+        params: {window: 10}
+        output_type: float64
+        valid_range: [0.0, 1.0]
+
+      - name: resolution_convergence
+        version: v1
+        description: "Regression slope of abs(midpoint-0.5) over time — speed of convergence"
+        inputs: ["orderbook.midpoint", "market_state.time_to_resolution"]
+        computation: convergence_rate
+        params: {window: 20}
+        output_type: float64
+        valid_range: [-0.01, 0.01]
+
+  microstructure:
+    description: "Orderbook and trade microstructure features"
+    features:
+      - name: effective_spread
+        version: v1
+        description: "2 * |midpoint - last_trade_price| — realized cost of immediacy"
+        inputs: ["orderbook.midpoint", "trade.price"]
+        computation: effective_spread
+        output_type: float64
+        valid_range: [0.0, 0.2]
+
+      - name: quoted_spread
+        version: v1
+        description: "best_ask - best_bid"
+        inputs: ["orderbook.best_ask", "orderbook.best_bid"]
+        computation: spread
+        output_type: float64
+        valid_range: [0.0, 0.2]
+
+      - name: relative_spread
+        version: v1
+        description: "spread / midpoint"
+        inputs: ["quoted_spread", "odds_level"]
+        computation: derived
+        params: {formula: "quoted_spread / max(odds_level, 0.001)"}
+        output_type: float64
+        valid_range: [0.0, 0.5]
+        depends_on: ["quoted_spread", "odds_level"]
+
+      - name: order_flow_imbalance
+        version: v1
+        description: "(buy_volume - sell_volume) / total_volume over window"
+        inputs: ["trade.price", "trade.size", "trade.side"]
+        computation: ofi
+        params: {window: 20}
+        output_type: float64
+        valid_range: [-1.0, 1.0]
+
+      - name: trade_intensity
+        version: v1
+        description: "Trades per minute over rolling window"
+        inputs: ["trade.side"]
+        computation: arrival_rate
+        params: {window_seconds: 300}
+        output_type: float64
+        valid_range: [0.0, 100.0]
+
+      - name: avg_trade_size
+        version: v1
+        description: "Average trade size over window"
+        inputs: ["trade.size"]
+        computation: rolling_mean
+        params: {window: 20}
+        output_type: float64
+        valid_range: [0.0, null]
+
+      - name: trade_size_skew
+        version: v1
+        description: "(avg_buy_size - avg_sell_size) / avg_trade_size"
+        inputs: ["trade.size", "trade.side"]
+        computation: size_skew
+        params: {window: 20}
+        output_type: float64
+        valid_range: [-5.0, 5.0]
+
+      - name: orderbook_imbalance
+        version: v1
+        description: "(bid_size - ask_size) / (bid_size + ask_size)"
+        inputs: ["orderbook.bid_size", "orderbook.ask_size"]
+        computation: imbalance
+        output_type: float64
+        valid_range: [-1.0, 1.0]
+
+      - name: quote_intensity
+        version: v1
+        description: "Orderbook updates per minute"
+        inputs: ["orderbook.midpoint"]
+        computation: arrival_rate
+        params: {window_seconds: 300}
+        output_type: float64
+        valid_range: [0.0, 100.0]
+
+      - name: price_impact_kyle
+        version: v1
+        description: "Kyle's lambda: |delta_midpoint| / signed_volume over window"
+        inputs: ["orderbook.midpoint", "trade.size", "trade.side"]
+        computation: kyle_lambda
+        params: {window: 20}
+        output_type: float64
+        valid_range: [0.0, null]
+
+  btc:
+    description: "BTC spot price features from exchange feed"
+    features:
+      - name: btc_price
+        version: v1
+        description: "Latest BTC/USDT price from exchange"
+        inputs: ["btc.close"]
+        computation: snapshot
+        output_type: float64
+        valid_range: [0.0, null]
+
+      - name: btc_return_1m
+        version: v1
+        description: "BTC return over last 1 minute"
+        inputs: ["btc.close"]
+        computation: btc_return
+        params: {periods: 1}
+        output_type: float64
+        valid_range: [-0.1, 0.1]
+
+      - name: btc_return_5m
+        version: v1
+        description: "BTC return over last 5 minutes"
+        inputs: ["btc.close"]
+        computation: btc_return
+        params: {periods: 5}
+        output_type: float64
+        valid_range: [-0.2, 0.2]
+
+      - name: btc_volatility_1h
+        version: v1
+        description: "BTC realized volatility over 1 hour"
+        inputs: ["btc.close"]
+        computation: btc_volatility
+        params: {window: 60}
+        output_type: float64
+        valid_range: [0.0, null]
+
+  cross_market:
+    description: "Cross-market and cross-timeframe features"
+    features:
+      - name: up_down_spread
+        version: v1
+        description: "midpoint(UP) - midpoint(DOWN) for same market — should converge to 0 or 1"
+        inputs: ["orderbook.midpoint"]
+        computation: cross_outcome
+        output_type: float64
+        valid_range: [-1.0, 1.0]
+
+      - name: up_down_prob_sum
+        version: v1
+        description: "midpoint(UP) + midpoint(DOWN) — arbitrage if far from 1.0"
+        inputs: ["orderbook.midpoint"]
+        computation: cross_outcome_sum
+        output_type: float64
+        valid_range: [0.0, 2.0]

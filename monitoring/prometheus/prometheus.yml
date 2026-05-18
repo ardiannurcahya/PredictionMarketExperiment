@@ -12,9 +12,14 @@ scrape_configs:
       - targets: ['host.docker.internal:9100']
     metrics_path: '/metrics'
 
-  - job_name: 'feature-engine'
+  - job_name: 'candle-engine'
     static_configs:
       - targets: ['host.docker.internal:9101']
+    metrics_path: '/metrics'
+
+  - job_name: 'feature-computer'
+    static_configs:
+      - targets: ['host.docker.internal:9105']
     metrics_path: '/metrics'
 
   - job_name: 'inference-service'

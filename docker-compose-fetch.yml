@@ -51,21 +51,9 @@ services:
     depends_on:
       clickhouse:
         condition: service_healthy
-    entrypoint:
-      - clickhouse-client
-      - --host=clickhouse
-      - --query
-    command: >
-      CREATE TABLE IF NOT EXISTS polymarket.market_resolutions (
-        resolved_at DateTime64(3),
-        market_id String,
-        winner Enum8('UP' = 1, 'DOWN' = 0),
-        series_slug String
-      ) ENGINE = MergeTree()
-      ORDER BY (resolved_at, market_id)
+    entrypoint: ["clickhouse-client", "--host=clickhouse", "--query", "CREATE TABLE IF NOT EXISTS polymarket.market_resolutions (resolved_at DateTime64(3), market_id String, winner Enum8('UP' = 1, 'DOWN' = 0), series_slug String) ENGINE = MergeTree() ORDER BY (resolved_at, market_id)"]
     networks:
       - polymarket-net
-
   # Collector - Real-time market data collection
   # Image built by GitHub Actions from collector-go/
   collector:
@@ -106,6 +94,38 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - polymarket-net
+
+  # Feature Computer - Streaming Feature Engineering
+  # Image built by GitHub Actions from feature-computer/
+  feature-computer:
+    image: ghcr.io/ardiannurcahya/polymarket-ai-trading-experiment/feature-computer:latest
+    container_name: polymarket-feature-computer
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - CLICKHOUSE_URL=http://clickhouse:8123
+      - CLICKHOUSE_DATABASE=polymarket
+      - CLICKHOUSE_USERNAME=default
+      - CLICKHOUSE_PASSWORD=
+      - LOG_LEVEL=info
+      - FEATURE_CONFIG_PATH=/app/config/feature_config.yaml
+    volumes:
+      - ./feature-computer/config:/app/config:ro
+    ports:
+      - "9105:9105"
+    depends_on:
+      redis:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9105/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
     restart: unless-stopped
     networks:
       - polymarket-net

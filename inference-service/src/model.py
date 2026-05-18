@@ -1,4 +1,4 @@
-"""Model loading and management"""
+"""Model loading and management."""
 
 import os
 from pathlib import Path
@@ -29,11 +29,13 @@ class ModelManager:
             if model_path.exists():
                 try:
                     self.models[timeframe] = joblib.load(model_path)
-                    logger.info(f"Loaded model for {timeframe}", path=str(model_path))
+                    logger.info("Loaded model", timeframe=timeframe, path=str(model_path))
                 except Exception as e:
-                    logger.error(f"Failed to load model for {timeframe}", error=str(e))
+                    logger.error("Failed to load model",
+                                 timeframe=timeframe, error=str(e))
             else:
-                logger.warning(f"Model file not found for {timeframe}", path=str(model_path))
+                logger.warning("Model file not found",
+                               timeframe=timeframe, path=str(model_path))
 
     def get_model(self, timeframe: str):
         return self.models.get(timeframe)

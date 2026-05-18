@@ -1,0 +1,35 @@
+[tool.poetry]
+name = "feature-computer"
+version = "0.1.0"
+description = "Streaming feature computation service for Polymarket ML trading"
+authors = ["ardiannurcahya"]
+python = "^3.12"
+
+[tool.poetry.dependencies]
+python = "^3.12"
+redis = "^5.0.0"
+clickhouse-connect = "^0.7.0"
+structlog = "^24.1.0"
+prometheus-client = "^0.20.0"
+pyyaml = "^6.0.1"
+requests = "^2.31.0"
+
+[tool.poetry.dev-dependencies]
+pytest = "^8.0.0"
+pytest-asyncio = "^0.23.0"
+ruff = "^0.3.0"
+mypy = "^1.8.0"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.ruff]
+line-length = 100
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
