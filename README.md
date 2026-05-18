@@ -12,28 +12,39 @@ This system collects real-time data from Polymarket prediction markets, builds M
 - BTC 15-minute prediction market (UP/DOWN)
 - BTC 1-hour prediction market (UP/DOWN)
 
-## Architecture
+## Architecture (Actual)
 
 ```
 Polymarket APIs (Gamma, Data, CLOB)
-         │
-         ▼
-   Collector (Go)
-         │
-         ▼
-   Redis Streams
-         │
-    ┌────┴────┐
-    ▼         ▼
-Features   Execution
- (Python)    (Go)
-    │
-    ▼
-ML Inference (XGBoost)
-    │
-    ▼
-Signal Engine
+        │
+        ├── CLOB API ──► Collector (Go) ──► Redis stream `market:orderbook`
+        │                                              │
+        │                              ┌───────────────┼──────────────┐
+        │                              ▼               ▼              ▼
+        │                         ClickHouse      Candle Engine   Feature Computer
+        │                         (orderbook)     (Python)        (Python)
+        │                              │              │              │
+        │                              │              ▼              │
+        │                              │         ClickHouse          │
+        │                              │         (candles)           │
+        │                              │                             │
+        │                              │              ┌──────────────┘
+        │                              │              ▼
+        │                              │    Feature Computer consumes
+        │                              │    trades + orderbook + candles
+        │                              │    → 27 features per market per event
+        │                              │    → Redis Hash cache (online inference)
+        │                              │    → ClickHouse features_eav (ML training)
+        │                              │    → BTC prices (CoinGecko) + labels
+        │                              │
+        └── Data API ──► Trade Fetcher (Python) ──► Redis stream `market:trades`
+                                                              │
+                                                              ▼
+                                                         ClickHouse
+                                                         (trades)
 ```
+
+Redis is the central message bus. All real-time data flows through Redis streams; downstream consumers read and write to ClickHouse. There are 4 named streams: `market:trades`, `market:orderbook`, `market:features`, `market:predictions`.
 
 ## Tech Stack
 
@@ -56,12 +67,11 @@ Signal Engine
 - Docker & Docker Compose
 - Go 1.21+
 - Python 3.12+
-- Miniconda
 
 ### 1. Clone Repository
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/ardiannurcahya/polymarket-ai-trading-experiment.git
 cd polymarket-trading
 ```
 
@@ -78,14 +88,7 @@ cp .env.example .env
 docker compose up -d
 ```
 
-### 4. Setup Python Environment
-
-```bash
-conda env create -f environment.yml
-conda activate polymarket-trading
-```
-
-### 5. Verify Services
+### 4. Verify Services
 
 ```bash
 docker compose ps
@@ -93,10 +96,14 @@ docker compose ps
 
 Services available at:
 - Redis: localhost:6379
-- ClickHouse: localhost:8123
+- ClickHouse: localhost:8123 (HTTP), localhost:9000 (native)
 - Grafana: localhost:3000 (admin/admin)
 - Prometheus: localhost:9090
 - MLflow: localhost:5000
+- Collector metrics: localhost:9100
+- Candle Engine metrics: localhost:9101
+- Feature Computer metrics: localhost:9105
+- Inference Service: localhost:9102
 
 ## Project Structure
 
@@ -104,18 +111,20 @@ Services available at:
 polymarket-trading/
 ├── collector-go/          # Data collection service (Go)
 ├── candle-engine/         # Candle aggregation service (Python)
-├── feature-engine/        # Feature engineering (Python)
+├── feature-computer/      # Streaming feature engineering (Python)
+├── feature-engine/        # Polymarket-specific features (Python)
 ├── dataset-builder/       # ML dataset creation
 ├── ml-training/           # Model training pipeline
-├── inference-service/     # Real-time prediction API
-├── execution-engine/      # Live trading execution
+├── inference-service/     # Real-time prediction API (FastAPI)
+├── execution-engine/      # Live trading execution (empty)
 ├── backtesting/           # Historical simulation
 ├── paper-trading/         # Paper trading engine
 ├── monitoring/            # Prometheus & Grafana configs
-├── infra/                 # Infrastructure configs
+├── infra/                 # Infrastructure configs (ClickHouse, Redis)
 ├── scripts/               # Utility scripts
-├── docker-compose.yml     # Docker services
-├── config.yaml            # Application config
+├── docker-compose.yml     # Local dev Docker services
+├── docker-compose-fetch.yml # VPS deploy (GHCR images)
+├── CLAUDE.md              # Claude Code guidance
 └── implementation_plan.md # Detailed implementation plan
 ```
 
@@ -128,16 +137,39 @@ polymarket-trading/
 | 2 | WebSocket Collector | ✅ Done |
 | 3 | Storage Layer | ✅ Done |
 | 4 | Candle Aggregation | ✅ Done |
-| 5 | Feature Engineering | Pending |
-| 6 | Dataset Builder | Pending |
-| 7 | ML Training Pipeline | Pending |
-| 8 | Backtesting Engine | Pending |
-| 9 | Inference Service | Pending |
-| 10 | Paper Trading (30 days) | Pending |
-| 11 | Execution Engine | Pending |
-| 12 | Risk Management | Pending |
-| 13 | Monitoring Stack | Pending |
-| 14 | Production Deployment | Pending |
+| 5 | Feature Engineering | ✅ Done |
+| 6 | Inference Service (wire to Redis) | 🔧 In Progress |
+| 7 | Dataset Builder | ⏳ Pending |
+| 8 | ML Training Pipeline | ⏳ Pending |
+| 9 | Backtesting Engine | ⏳ Pending |
+| 10 | Paper Trading (30 days) | ⏳ Pending |
+| 11 | Execution Engine | ⏳ Pending |
+| 12 | Risk Management | ⏳ Pending |
+| 13 | Monitoring Stack | ✅ Done |
+| 14 | Production Deployment | 🔧 Partial (CI/CD + VPS deploy exists) |
+
+### Phase 5 Deliverables (Current)
+- Feature Computer — streaming feature engineering with 27 features (4 groups: odds, microstructure, btc, cross_market)
+- O(1) running statistics (EMA, Welford) for incremental computation
+- BTC price feed via CoinGecko (Binance geo-blocked in Indonesia), Coinbase fallback
+- Label generator using BTC prices + market_resolutions for binary UP/DOWN targets
+- Redis Hash cache for low-latency inference (1 Redis call per prediction)
+- ClickHouse EAV storage (features_eav, btc_prices, labels)
+- State checkpointing for crash recovery (<30s data loss)
+- Prometheus metrics on port 9105
+- 36 unit tests + comprehensive E2E validation pipeline (79 checks)
+
+## ClickHouse Tables (Phase 1-5)
+
+| Table | Purpose | Status |
+|-------|---------|--------|
+| polymarket_trades | Raw trade data | ✅ Flowing |
+| polymarket_orderbook | Raw orderbook snapshots | ✅ Flowing |
+| polymarket_candles | OHLCV candles (5m/15m/1h) | ✅ Flowing |
+| features_eav | 27 features in EAV format | ✅ Flowing (34/97 markets — real-time only) |
+| btc_prices | BTC/USD price per minute | ✅ Flowing (CoinGecko, started 2026-05-18) |
+| labels | Binary UP/DOWN labels per resolved market | ✅ Flowing (3 labels, accumulating) |
+| market_resolutions | Settled market results | ✅ Flowing |
 
 ## Paper Trading Validation
 
@@ -149,99 +181,14 @@ Before live trading, the system must pass 30-day paper trading validation:
 - Sharpe ratio > 1.0
 - Total trades > 100
 
-## Risk Management
+## Current Status & Next Steps
 
-- Max position per market: 5%
-- Max total exposure: 20%
-- Max daily loss: 3%
-- Max drawdown: 15%
-- Circuit breaker on system issues
+**Done (Phase 0-5):** Data pipeline end-to-end — market data → Redis streams → features + labels → ClickHouse.
 
-## API Endpoints
+**Next immediate task:** Wire inference service `_get_latest_features()` to Redis feature cache so predictions go live. Then accumulate ~30 days of features + labels before training the first XGBoost model.
 
-### Polymarket APIs
-
-- **Gamma API**: https://gamma-api.polymarket.com (market discovery)
-- **Data API**: https://data-api.polymarket.com (trades, positions)
-- **CLOB API**: https://clob.polymarket.com (orderbook, trading)
-
-### Internal APIs
-
-- **Inference Service**: http://localhost:8000/predict
-- **Health Check**: http://localhost:8000/health
-
-## Configuration
-
-Main configuration file: `config.yaml`
-
-Key settings:
-- Market selection (BTC 5m/15m/1h)
-- Risk parameters
-- ML model settings
-- Feature engineering windows
-
-## Monitoring
-
-Grafana dashboards for:
-- System health
-- Data pipeline metrics
-- Trading performance
-- ML model performance
-
-## Git History
-
-```
-c477a37 Phase 3: Storage Layer
-19b0540 Update README.md with Phase 2 completion status
-7b522df Phase 2: WebSocket Collector
-1cb5a42 Update README.md with Phase 0-1 completion status
-cf5bef2 Phase 1: Repository foundation
-d8b7472 Phase 0: Initial environment setup
-```
-
-### Phase 0 Deliverables
-- Docker Compose (Redis, ClickHouse, Grafana, Prometheus, MLflow)
-- Configuration files (config.yaml, .env.example)
-- Infrastructure configs (ClickHouse schema, Redis, Prometheus)
-
-### Phase 1 Deliverables
-- Go collector with API clients (Gamma, CLOB, Data)
-- Redis publisher
-- Python services structure (6 services)
-- Conda environment with all dependencies
-- Requirements.txt for each service
-
-### Phase 2 Deliverables
-- Enhanced API clients with rate limiting and flexible type handling
-- Market discovery service for BTC markets
-- Polling manager with configurable intervals
-- ClickHouse consumer for data persistence
-- Health check endpoint on port 9100
-- Tested with Polymarket APIs successfully
-
-### Phase 3 Deliverables
-- Enhanced ClickHouse consumer with actual data inserts
-- ClickHouse Go client integration
-- Flexible type handling for API responses
-- Python data archiver service for Parquet export
-- Tested data pipeline end-to-end
-- Verified data stored in ClickHouse (989 orderbook records)
-
-### Phase 4 Deliverables
-- Candle Engine service (Python) for OHLCV aggregation
-- OHLCV generator supporting 5m, 15m, 1h timeframes
-- Midprice calculator with spread and imbalance metrics
-- Market state tracker for volume, trade intensity, and time-to-resolution
-- ClickHouse writer with batch inserts
-- Docker container with health checks
-- Unit tests for all components
-- Real-time processing from Redis streams
-- Comprehensive configuration system
+**Data collection started:** 2026-05-18. First model trainable after ~2026-06-17.
 
 ## License
 
 Private - All rights reserved
-
-## Support
-
-For questions or issues, refer to `implementation_plan.md` for detailed documentation.

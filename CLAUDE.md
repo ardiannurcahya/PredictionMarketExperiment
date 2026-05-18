@@ -45,7 +45,7 @@ Redis is the central message bus. All real-time data is published to Redis strea
 - Candle Engine (Python) — OHLCV candle aggregation from Redis streams
 - Feature Computer (Python) — streaming feature engineering with checkpointing, Redis cache, ClickHouse EAV storage
 - Trade Fetcher (Python) — Data API trade polling
-- BTC Feed + Label Generator — Binance REST klines → ClickHouse, market resolution labels
+- BTC Feed + Label Generator — CoinGecko REST API → ClickHouse, market resolution labels
 - Monitoring stack — Prometheus + Grafana with ClickHouse datasource
 - Infrastructure — Redis, ClickHouse, MLflow in Docker Compose
 
@@ -85,7 +85,7 @@ docker compose -f docker-compose-fetch.yml up -d
 docker compose ps
 
 # View logs
-docker compose logs -f --tail=100 collector candle-engine trade-fetcher
+docker compose logs -f --tail=100 collector candle-engine trade-fetcher feature-computer
 
 # Restart a service after code changes
 docker compose up -d --build candle-engine
@@ -98,6 +98,9 @@ docker compose exec clickhouse clickhouse-client --query "
   SELECT 'orderbook' as type, count() FROM polymarket.polymarket_orderbook
   UNION ALL SELECT 'trades', count() FROM polymarket.polymarket_trades
   UNION ALL SELECT 'candles', count() FROM polymarket.polymarket_candles
+  UNION ALL SELECT 'features_eav', count() FROM polymarket.features_eav
+  UNION ALL SELECT 'btc_prices', count() FROM polymarket.btc_prices
+  UNION ALL SELECT 'labels', count() FROM polymarket.labels
   FORMAT PrettyCompact
 "
 
@@ -172,7 +175,7 @@ Has its own `pyproject.toml` (Poetry) and `Dockerfile`.
 
 Streaming feature engineering service. Consumes `market:trades`, `market:orderbook`, `market:candles` from Redis via consumer groups. Maintains in-memory state per (market_id, outcome, timeframe) using O(1) running statistics (EMA, Welford). Publishes features to Redis Hash cache for low-latency inference and writes to ClickHouse `features_eav` EAV table for training.
 
-Also includes a built-in BTC feed (Binance REST 1m klines) and label generator (post-resolution labels from BTC prices + market resolution data).
+Also includes a built-in BTC feed (CoinGecko REST API, with Coinbase fallback) and label generator (post-resolution labels from BTC prices + market resolution data).
 
 Internal structure:
 
@@ -184,7 +187,7 @@ Internal structure:
 | `src/registry/registry.py`         | `FeatureRegistry` — loads `feature_registry.yaml`, provides lookup/validation/computation order  |
 | `src/publisher/redis_cache.py`     | Redis Hash feature cache (key:`feature:{mid}:{outcome}:{tf}:{version}`)                             |
 | `src/storage/clickhouse_writer.py` | Batch ClickHouse EAV writer with flush thread                                                         |
-| `src/btc/feed.py`                  | Binance REST BTC/USDT 1m kline poller with Coinbase fallback                                          |
+| `src/btc/feed.py`                  | CoinGecko BTC/USD price poller with Coinbase fallback (Binance geo-blocked in Indonesia)              |
 | `src/btc/labeler.py`               | Post-resolution label generator using BTC prices + market_resolutions                                 |
 | `src/checkpoint/manager.py`        | State checkpointing to Redis for crash recovery (<30s data loss)                                      |
 | `feature_registry.yaml`            | Canonical feature definitions (name, version, inputs, computation, params, valid range)               |
@@ -263,6 +266,9 @@ Main tables in the `polymarket` database:
 | `polymarket_trades`    | timestamp, market_id, outcome, price, size, side, trade_id                              |
 | `polymarket_orderbook` | timestamp, market_id, outcome, best_bid, best_ask, bid_size, ask_size, midpoint, spread |
 | `polymarket_candles`   | timestamp, market_id, outcome, timeframe, open/high/low/close odds, volume_shares       |
+| `features_eav`         | 27 features in EAV format (entity: market/outcome/timeframe, attribute: feature name)   |
+| `btc_prices`           | timestamp, open, high, low, close, volume, source (CoinGecko/Coinbase)                  |
+| `labels`               | market_id, timeframe, btc_price_open/close, label (0/1), oracle_delay_seconds           |
 | `market_resolutions`   | resolved_at, market_id, winner (UP/DOWN), series_slug                                   |
 
 Tables have 90-day TTL (`infra/clickhouse/init.sql`). Additional pre-created tables: `features`, `predictions`, `paper_positions`, `live_positions`.
