@@ -138,7 +138,7 @@ polymarket-trading/
 | 3 | Storage Layer | ✅ Done |
 | 4 | Candle Aggregation | ✅ Done |
 | 5 | Feature Engineering | ✅ Done |
-| 6 | Inference Service (wire to Redis) | 🔧 In Progress |
+| 6 | Inference Service (wire to Redis) | ✅ Done |
 | 7 | Dataset Builder | ⏳ Pending |
 | 8 | ML Training Pipeline | ⏳ Pending |
 | 9 | Backtesting Engine | ⏳ Pending |
@@ -148,7 +148,17 @@ polymarket-trading/
 | 13 | Monitoring Stack | ✅ Done |
 | 14 | Production Deployment | 🔧 Partial (CI/CD + VPS deploy exists) |
 
-### Phase 5 Deliverables (Current)
+### Phase 6 Deliverables
+- Inference Service — real-time predictions from Redis feature cache
+- `_get_latest_features()` — reads 27 features via `HGETALL` in one Redis call
+- `Predictor` — feature vector assembly, XGBoost inference, confidence scoring
+- Redis stream publishing — predictions written to `market:predictions` (maxlen=10000)
+- Prometheus metrics — `inference_predictions_total`, `inference_prediction_latency_seconds`, cache hit/fill ratios
+- FastAPI endpoints — `/health` (Redis+model status), `/predict` (UP/DOWN outcome), `/models`, `/metrics`, `/features/{id}`
+- Dockerfile + docker-compose integration (port 9102)
+- 36 unit tests (predictor, model manager, API)
+
+### Phase 5 Deliverables
 - Feature Computer — streaming feature engineering with 27 features (4 groups: odds, microstructure, btc, cross_market)
 - O(1) running statistics (EMA, Welford) for incremental computation
 - BTC price feed via CoinGecko (Binance geo-blocked in Indonesia), Coinbase fallback
@@ -185,7 +195,7 @@ Before live trading, the system must pass 30-day paper trading validation:
 
 **Done (Phase 0-5):** Data pipeline end-to-end — market data → Redis streams → features + labels → ClickHouse.
 
-**Next immediate task:** Wire inference service `_get_latest_features()` to Redis feature cache so predictions go live. Then accumulate ~30 days of features + labels before training the first XGBoost model.
+**Next immediate task:** Accumulate ~30 days of features + labels, then train the first XGBoost model (Phase 7-8). Inference service is live — predictions are published to `market:predictions` stream, but models aren't trained yet.
 
 **Data collection started:** 2026-05-18. First model trainable after ~2026-06-17.
 

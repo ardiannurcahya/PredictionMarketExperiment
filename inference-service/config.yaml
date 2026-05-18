@@ -1,0 +1,24 @@
+# Inference Service Configuration
+
+# Redis — feature cache reads + prediction publishing
+redis:
+  url: "redis://redis:6379"
+  streams:
+    predictions: "market:predictions"
+  feature_cache_prefix: "feature"
+  feature_cache_version: "v1"
+
+# ML Configuration
+ml:
+  model_path: "/app/models"
+  confidence_threshold: 0.6
+  models:
+    btc_5m: "btc_5m_v1.joblib"
+    btc_15m: "btc_15m_v1.joblib"
+    btc_1h: "btc_1h_v1.joblib"
+
+# Service
+service:
+  host: "0.0.0.0"
+  port: 9102
+  workers: 1

@@ -46,6 +46,7 @@ Redis is the central message bus. All real-time data is published to Redis strea
 - Feature Computer (Python) — streaming feature engineering with checkpointing, Redis cache, ClickHouse EAV storage
 - Trade Fetcher (Python) — Data API trade polling
 - BTC Feed + Label Generator — CoinGecko REST API → ClickHouse, market resolution labels
+- Inference Service (Python) — real-time predictions from Redis feature cache, publishes to `market:predictions`
 - Monitoring stack — Prometheus + Grafana with ClickHouse datasource
 - Infrastructure — Redis, ClickHouse, MLflow in Docker Compose
 
@@ -57,10 +58,6 @@ Redis is the central message bus. All real-time data is published to Redis strea
 - `backtesting/` — backtest engine with spread/slippage simulation, equity curve, Sharpe/profit-factor metrics
 - `paper-trading/` — paper trading engine with FastAPI dashboard, position tracker, PnL calculation
 - `data-archiver/` — ClickHouse-to-Parquet CLI archiver
-
-**Partially implemented:**
-
-- `inference-service/` — FastAPI endpoints wired (`/predict`, `/models`, `/health`), model loading works, but `_get_latest_features()` is a stub that returns `None`
 
 **Empty / placeholder:**
 
@@ -211,9 +208,45 @@ The inference service reads features via `HGETALL` on this key — one Redis cal
 
 Simple script (`candle-engine/scripts/trade_fetcher.py`) that polls the Data API for trades, discovers active market IDs from Redis/ClickHouse, and publishes to `market:trades`. Runs as a bare `python:3.12-slim` container — no Dockerfile, dependencies pip-installed at container startup.
 
+## Inference Service (Python) — `inference-service/`
+
+Real-time ML prediction service. Reads features from Redis Hash cache (`_get_latest_features()` → `HGETALL`), builds feature vectors in model-order, runs XGBoost inference, and publishes predictions to `market:predictions` Redis stream.
+
+Internal structure:
+
+| Module              | Purpose                                                                     |
+| ------------------- | --------------------------------------------------------------------------- |
+| `src/api.py`        | FastAPI app — `/health`, `/predict`, `/models`, `/metrics`, `/features/{id}` |
+| `src/predictor.py`  | `Predictor` — Redis feature fetch, vector build, inference, stream publish  |
+| `src/model.py`      | `ModelManager` — joblib model loading, validation, lookup                   |
+| `config.yaml`       | Service config (Redis URL, model paths, confidence threshold)               |
+
+Endpoints:
+- `GET /health` — service health + Redis status + models loaded
+- `POST /predict` — `{"market_id", "timeframe", "outcome"}` → probability + action
+- `GET /models` — list loaded model timeframes
+- `GET /metrics` — Prometheus metrics (`inference_predictions_total`, `inference_prediction_latency_seconds`, etc.)
+- `GET /features/{market_id}` — check if features exist in cache
+
+Predictions are published to `market:predictions` Redis stream with maxlen=10000.
+
+Tests and commands:
+
+```bash
+cd inference-service
+pip install -r requirements.txt
+python -m pytest -v                                    # 36 tests
+python -m uvicorn src.api:app --host 0.0.0.0 --port 9102
+curl http://localhost:9102/health
+curl http://localhost:9102/metrics
+curl -X POST http://localhost:9102/predict -H 'Content-Type: application/json' -d '{"market_id":"btc_5m","timeframe":"5m","outcome":"UP"}'
+```
+
+Has its own `pyproject.toml` (Poetry), `Dockerfile`, and `config.yaml`.
+
 ## Python service packages
 
-Each Python service follows the same pattern: `src/` with modules, `pyproject.toml` (Poetry), `requirements.txt` (pip). None have Dockerfiles or tests except candle-engine.
+Each Python service follows the same pattern: `src/` with modules, `pyproject.toml` (Poetry), `requirements.txt` (pip), `Dockerfile`.
 
 Common commands for any Python service:
 
