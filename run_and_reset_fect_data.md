@@ -7,7 +7,7 @@
 | `redis` | Redis 7 | Stream buffer for real-time data | 6379 |
 | `clickhouse` | ClickHouse | Persistent time-series storage | 8123, 9000 |
 | `collector` | Go | Market discovery + orderbook polling | 9100 |
-| `candle-engine` | Python | OHLCV candle aggregation (5m, 15m, 1h) | - |
+| `candle-engine` | Python | OHLCV candle aggregation (5m, 15m) | - |
 | `trade-fetcher` | Python | Trade data collection from Data API | - |
 
 ## Data Flow
@@ -294,7 +294,6 @@ docker compose up -d candle-engine
 | Trades | ~50/min (depends on activity) | ~3,000 | ~72,000 |
 | Candles (5m) | 408/hr (68 × 2 × 3 periods) | ~408 | ~9,792 |
 | Candles (15m) | 136/hr | ~136 | ~3,264 |
-| Candles (1h) | 68/hr | ~68 | ~1,632 |
 
 **Estimated total after 30 days:** ~500MB - 1GB in ClickHouse
 
@@ -303,9 +302,8 @@ docker compose up -d candle-engine
 BTC prediction markets on Polymarket create **new markets every period**:
 - **BTC 5m**: new market every 5 minutes (~288/day)
 - **BTC 15m**: new market every 15 minutes (~96/day)
-- **BTC 1h**: new market every 1 hour (~24/day)
 
-Each market has 2 outcomes (UP/DOWN). The 68 active markets you see are all currently-open BTC prediction markets across all 3 timeframes. This is normal and correct.
+Each market has 2 outcomes (UP/DOWN). The active markets you see are all currently-open BTC prediction markets across the supported timeframes. This is normal and correct.
 
 ## Schema Reference
 
@@ -339,7 +337,7 @@ Each market has 2 outcomes (UP/DOWN). The 68 active markets you see are all curr
 | timestamp | DateTime64(3) | Candle start time |
 | market_id | String | Market condition ID |
 | outcome | Enum8 | UP or DOWN |
-| timeframe | Enum8 | 5m, 15m, or 1h |
+| timeframe | Enum8 | 5m or 15m |
 | open_odds | Float64 | Opening probability |
 | high_odds | Float64 | Highest in period |
 | low_odds | Float64 | Lowest in period |

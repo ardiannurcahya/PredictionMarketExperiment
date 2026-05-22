@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Architecture
 
-Polymarket ML trading system for BTC prediction markets (5m/15m/1h UP/DOWN). Data flows from Polymarket APIs through Redis streams to ClickHouse for persistent storage:
+Polymarket ML trading system for BTC prediction markets (5m/15m UP/DOWN). Data flows from Polymarket APIs through Redis streams to ClickHouse for persistent storage:
 
 ```
 Polymarket APIs (Gamma, Data, CLOB)

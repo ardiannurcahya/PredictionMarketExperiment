@@ -7,7 +7,7 @@ Build an autonomous machine learning trading system for Polymarket that:
 * Collects real-time market data from Polymarket APIs
 * Stores historical orderbook and trades
 * Builds ML-ready datasets
-* Trains predictive models for BTC prediction markets (5m, 15m, 1h)
+* Trains predictive models for BTC prediction markets (5m, 15m)
 * Performs real-time inference
 * Executes paper trading (30 days validation)
 * Executes live trading
@@ -28,7 +28,7 @@ Build an autonomous machine learning trading system for Polymarket that:
 | 5 | Feature Engineering | Done |
 | 6 | Inference Service (wire to Redis) | In Progress |
 | 7 | Dataset Builder | Pending |
-| 8 | ML Training Pipeline | Pending |
+| 8 | ML Training Pipeline | Baseline 5m + 15m live |
 | 9 | Backtesting Engine | Pending |
 | 10 | Paper Trading (30 days) | Pending |
 | 11 | Execution Engine | Pending |
@@ -38,7 +38,7 @@ Build an autonomous machine learning trading system for Polymarket that:
 
 **Data collection started:** 2026-05-18. First model trainable after ~2026-06-17 (30 days of features + labels).
 
-**Immediate next task:** Wire inference service `_get_latest_features()` to Redis feature cache so predictions go live.
+**Immediate next task:** Grow the live 5m and 15m datasets so retraining can move from minimal baseline models to larger walk-forward validated models.
 
 ---
 
@@ -158,7 +158,7 @@ polymarket-trading/
 |-------|---------|--------|
 | polymarket_trades | Raw trade data | Flowing |
 | polymarket_orderbook | Raw orderbook snapshots | Flowing |
-| polymarket_candles | OHLCV candles (5m/15m/1h) | Flowing |
+| polymarket_candles | OHLCV candles (5m/15m) | Flowing |
 | features_eav | 27 features in EAV format | Flowing (34/97 markets — real-time only) |
 | btc_prices | BTC/USD price per minute | Flowing (CoinGecko, started 2026-05-18) |
 | labels | Binary UP/DOWN labels per resolved market | Flowing (3 labels, accumulating) |
@@ -175,14 +175,14 @@ Connect the inference service to the Redis feature cache so predictions go live.
 ## Current State
 
 - FastAPI endpoints wired (`/predict`, `/models`, `/health`)
-- Model loading works
-- `_get_latest_features()` is a stub that returns `None`
+- Model loading works for `5m` and `15m`
+- `_get_latest_features()` reads Redis feature cache live
 
 ## Remaining Work
 
-- Implement `_get_latest_features()` to call `HGETALL` on Redis feature cache keys
-- Publish predictions to `market:predictions` Redis stream
-- End-to-end test: feature → cache → inference → prediction
+- Keep cache/model contracts aligned across `5m` and `15m`
+- Continue collecting larger 15m training history
+- End-to-end validation remains required after each retrain
 
 ---
 
@@ -222,7 +222,7 @@ label = 1 if btc_price_at_resolution > btc_price_at_start else 0
 ```
 timestamp           # When features were computed
 market_id           # Market identifier
-timeframe           # 5m, 15m, 1h
+timeframe           # 5m, 15m
 time_to_resolution  # Seconds until resolution
 
 # Polymarket features
@@ -277,6 +277,7 @@ test_size = 1 * 288    # 1 day
 * Correct labels
 * Balanced dataset validation
 * Minimum 30 days of data before training
+* Raw-history fallback available when `features_eav` does not yet overlap resolved 15m labels
 
 ---
 
@@ -285,6 +286,12 @@ test_size = 1 * 288    # 1 day
 ## Goal
 
 Train predictive ML models for BTC prediction markets.
+
+Current state:
+
+* `btc_5m_v1.joblib` trained and loaded by inference service
+* `btc_15m_v1.joblib` trained and loaded by inference service
+* `15m` training currently relies on raw-history backfill until more overlapping `features_eav` history accumulates
 
 ---
 
@@ -352,9 +359,7 @@ models/
  ├── btc_5m_v1.joblib
  ├── btc_5m_v1.json
  ├── btc_15m_v1.joblib
- ├── btc_15m_v1.json
- ├── btc_1h_v1.joblib
- └── btc_1h_v1.json
+ └── btc_15m_v1.json
 ```
 
 ---
@@ -945,7 +950,7 @@ Without historical data:
 |--------|-------------------|--------------|
 | Asset | YES/NO shares | BTC directly |
 | Outcome | Binary (0 or 1) | Continuous price |
-| Resolution | Fixed time (5m/15m/1h) | Anytime |
+| Resolution | Fixed time (5m/15m) | Anytime |
 | Oracle | Chainlink | Exchange price |
 | Profit | Share price appreciation | Price movement |
 | Risk | Total loss if wrong | Partial loss possible |

@@ -10,7 +10,6 @@ This system collects real-time data from Polymarket prediction markets, builds M
 
 - BTC 5-minute prediction market (UP/DOWN)
 - BTC 15-minute prediction market (UP/DOWN)
-- BTC 1-hour prediction market (UP/DOWN)
 
 ## Architecture (Actual)
 
@@ -139,8 +138,8 @@ polymarket-trading/
 | 4 | Candle Aggregation | ✅ Done |
 | 5 | Feature Engineering | ✅ Done |
 | 6 | Inference Service (wire to Redis) | ✅ Done |
-| 7 | Dataset Builder | ⏳ Pending |
-| 8 | ML Training Pipeline | ⏳ Pending |
+| 7 | Dataset Builder | ✅ Done |
+| 8 | ML Training Pipeline | ✅ Baseline 5m + 15m models live |
 | 9 | Backtesting Engine | ⏳ Pending |
 | 10 | Paper Trading (30 days) | ⏳ Pending |
 | 11 | Execution Engine | ⏳ Pending |
@@ -175,8 +174,8 @@ polymarket-trading/
 |-------|---------|--------|
 | polymarket_trades | Raw trade data | ✅ Flowing |
 | polymarket_orderbook | Raw orderbook snapshots | ✅ Flowing |
-| polymarket_candles | OHLCV candles (5m/15m/1h) | ✅ Flowing |
-| features_eav | 27 features in EAV format | ✅ Flowing (34/97 markets — real-time only) |
+| polymarket_candles | OHLCV candles (5m/15m) | ✅ Flowing |
+| features_eav | 27 features in EAV format | ✅ Flowing (5m live, 15m live after candle-stream fix) |
 | btc_prices | BTC/USD price per minute | ✅ Flowing (CoinGecko, started 2026-05-18) |
 | labels | Binary UP/DOWN labels per resolved market | ✅ Flowing (3 labels, accumulating) |
 | market_resolutions | Settled market results | ✅ Flowing |
@@ -193,9 +192,13 @@ Before live trading, the system must pass 30-day paper trading validation:
 
 ## Current Status & Next Steps
 
-**Done (Phase 0-5):** Data pipeline end-to-end — market data → Redis streams → features + labels → ClickHouse.
+**Done (Phase 0-8 baseline):** Data pipeline end-to-end - market data -> Redis streams -> features + labels -> ClickHouse -> datasets -> models -> inference.
 
-**Next immediate task:** Accumulate ~30 days of features + labels, then train the first XGBoost model (Phase 7-8). Inference service is live — predictions are published to `market:predictions` stream, but models aren't trained yet.
+**Live now:** `btc_5m_v1.joblib` and `btc_15m_v1.joblib` are both trained and loaded by the inference service.
+
+**Important implementation note:** `15m` historical training currently uses a raw-history dataset fallback in `dataset-builder` when `features_eav` has not yet accumulated overlapping resolved-market snapshots. Realtime `15m` features are now flowing through `market:candles` into `features_eav` after the candle-stream publishing fix.
+
+**Next immediate task:** Accumulate more overlapping resolved labels and realtime `15m` feature history, then retrain with larger sample sizes and add proper walk-forward folds.
 
 **Data collection started:** 2026-05-18. First model trainable after ~2026-06-17.
 
