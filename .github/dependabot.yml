@@ -1,0 +1,166 @@
+version: 2
+updates:
+  # GitHub Actions
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "ci"
+    commit-message:
+      prefix: "ci"
+
+  # Go - Collector
+  - package-ecosystem: "gomod"
+    directory: "/collector-go"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "go"
+    commit-message:
+      prefix: "deps"
+
+  # Python - Candle Engine
+  - package-ecosystem: "pip"
+    directory: "/candle-engine"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "python"
+    commit-message:
+      prefix: "deps"
+
+  # Python - Feature Computer
+  - package-ecosystem: "pip"
+    directory: "/feature-computer"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "python"
+    commit-message:
+      prefix: "deps"
+
+  # Python - Dataset Builder
+  - package-ecosystem: "pip"
+    directory: "/dataset-builder"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "python"
+    commit-message:
+      prefix: "deps"
+
+  # Python - ML Training
+  - package-ecosystem: "pip"
+    directory: "/ml-training"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "python"
+    commit-message:
+      prefix: "deps"
+
+  # Python - Inference Service
+  - package-ecosystem: "pip"
+    directory: "/inference-service"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "python"
+    commit-message:
+      prefix: "deps"
+
+  # Python - Backtesting
+  - package-ecosystem: "pip"
+    directory: "/backtesting"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "python"
+    commit-message:
+      prefix: "deps"
+
+  # Python - Paper Trading
+  - package-ecosystem: "pip"
+    directory: "/paper-trading"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "python"
+    commit-message:
+      prefix: "deps"
+
+  # Python - Data Archiver
+  - package-ecosystem: "pip"
+    directory: "/data-archiver"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "python"
+    commit-message:
+      prefix: "deps"
+
+  # Docker - Collector
+  - package-ecosystem: "docker"
+    directory: "/collector-go"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "docker"
+    commit-message:
+      prefix: "deps"
+
+  # Docker - Candle Engine
+  - package-ecosystem: "docker"
+    directory: "/candle-engine"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "docker"
+    commit-message:
+      prefix: "deps"
+
+  # Docker - Feature Computer
+  - package-ecosystem: "docker"
+    directory: "/feature-computer"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "docker"
+    commit-message:
+      prefix: "deps"
+
+  # Docker - Dataset Builder
+  - package-ecosystem: "docker"
+    directory: "/dataset-builder"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "docker"
+    commit-message:
+      prefix: "deps"
+
+  # Docker - Inference Service
+  - package-ecosystem: "docker"
+    directory: "/inference-service"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "docker"
+    commit-message:
+      prefix: "deps"
