@@ -34,30 +34,37 @@ class ModelManager:
         loaded = 0
 
         for timeframe, model_file in models_config.items():
+            normalized_timeframe = self._normalize_timeframe_key(timeframe)
             model_path = Path(self.model_path) / model_file
             if not model_path.exists():
                 logger.warning("inference.model.not_found",
-                               timeframe=timeframe, path=str(model_path))
+                               timeframe=normalized_timeframe, path=str(model_path))
                 continue
 
             try:
                 model = joblib.load(model_path)
                 if not hasattr(model, "predict_proba"):
                     logger.error("inference.model.no_predict_proba",
-                                 timeframe=timeframe, type=str(type(model)))
+                                 timeframe=normalized_timeframe, type=str(type(model)))
                     continue
 
-                self.models[timeframe] = model
+                self.models[normalized_timeframe] = model
                 loaded += 1
-                logger.info("inference.model.loaded", timeframe=timeframe,
+                logger.info("inference.model.loaded", timeframe=normalized_timeframe,
                             path=str(model_path))
             except Exception as e:
                 logger.error("inference.model.load_failed",
-                             timeframe=timeframe, error=str(e))
+                             timeframe=normalized_timeframe, error=str(e))
 
         logger.info("inference.models.summary", loaded=loaded,
                     total=len(models_config))
         return loaded
+
+    @staticmethod
+    def _normalize_timeframe_key(timeframe: str) -> str:
+        if timeframe.startswith("btc_"):
+            return timeframe.removeprefix("btc_")
+        return timeframe
 
     def get_model(self, timeframe: str):
         return self.models.get(timeframe)

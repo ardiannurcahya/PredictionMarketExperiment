@@ -1,8 +1,9 @@
 """Walk-forward validation"""
 
-import pandas as pd
+from typing import Any, Generator, Optional
+
 import numpy as np
-from typing import Generator, Any
+import pandas as pd
 
 import structlog
 
@@ -54,6 +55,11 @@ class WalkForwardValidator:
             }
             self.results.append(fold_result)
 
+        if not self.results:
+            raise ValueError(
+                "No walk-forward folds could be created; reduce train/val/test sizes or provide more rows"
+            )
+
         return self._aggregate_results()
 
     def _split_indices(
@@ -104,6 +110,3 @@ class WalkForwardValidator:
             aggregated[f"std_{metric}"] = np.std(values)
 
         return aggregated
-
-
-from typing import Optional

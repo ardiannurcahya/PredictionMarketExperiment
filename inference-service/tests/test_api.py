@@ -22,7 +22,7 @@ def client(mock_model):
 
         mm = MagicMock()
         mm.models_loaded.return_value = True
-        mm.list_models.return_value = ["5m", "15m", "1h"]
+        mm.list_models.return_value = ["5m", "15m"]
         mm.get_model.return_value = mock_model
         MockMM.return_value = mm
 
