@@ -78,9 +78,14 @@ Thumbs.db
 data/*.parquet
 data/*.feather
 data/*.csv
+dataset-builder/data/
 models/*.joblib
 models/*.json
 models/*.pkl
+models/*_feature_importance.csv
+
+# Local tooling
+.claude/
 
 # Docker
 docker-compose.override.yml
