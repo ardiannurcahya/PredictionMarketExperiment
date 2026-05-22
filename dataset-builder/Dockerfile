@@ -11,7 +11,7 @@
 #     -v $(pwd)/data:/app/data \
 #     dataset-builder build --timeframe 5m --output-dir /app/data/datasets
 
-FROM python:3.12-slim
+FROM python:3.14-slim
 
 WORKDIR /app
 
