@@ -1,9 +1,9 @@
-"""Trade simulation"""
+"""Trade fill and market resolution simulation."""
 
-import pandas as pd
-import numpy as np
-from typing import Optional
+from __future__ import annotations
+
 from dataclasses import dataclass
+from typing import Optional
 
 import structlog
 
@@ -29,19 +29,18 @@ class TradeSimulator:
         side: str,
         orderbook: dict,
     ) -> dict:
-        """Simulate order fill with realistic costs"""
+        """Simulate fill cost on a prediction-market orderbook snapshot."""
         if side == "BUY":
-            best_ask = orderbook.get("best_ask", order_price)
+            best_ask = float(orderbook.get("best_ask", order_price))
             slippage = self._calculate_slippage(order_size, orderbook, "BUY")
             fill_price = best_ask + slippage
         else:
-            best_bid = orderbook.get("best_bid", order_price)
+            best_bid = float(orderbook.get("best_bid", order_price))
             slippage = self._calculate_slippage(order_size, orderbook, "SELL")
             fill_price = best_bid - slippage
 
-        spread_cost = (orderbook.get("best_ask", order_price) - orderbook.get("best_bid", order_price)) / 2
+        spread_cost = max((float(orderbook.get("best_ask", order_price)) - float(orderbook.get("best_bid", order_price))) / 2, 0.0)
         trading_fee = fill_price * self.config.trading_fee
-
         total_cost = spread_cost + slippage + trading_fee
 
         return {
@@ -59,16 +58,13 @@ class TradeSimulator:
         orderbook: dict,
         side: str,
     ) -> float:
-        """Calculate slippage based on orderbook depth"""
         if side == "BUY":
-            depth = orderbook.get("ask_size", 1000)
+            depth = float(orderbook.get("ask_size", 1000.0))
         else:
-            depth = orderbook.get("bid_size", 1000)
+            depth = float(orderbook.get("bid_size", 1000.0))
 
-        impact = order_size / depth if depth > 0 else 0
-        slippage = self.config.slippage_base + impact * self.config.slippage_factor
-
-        return slippage
+        impact = order_size / depth if depth > 0 else 0.0
+        return self.config.slippage_base + impact * self.config.slippage_factor
 
     def simulate_resolution(
         self,
@@ -77,13 +73,14 @@ class TradeSimulator:
         outcome: str,
         actual_outcome: str,
     ) -> dict:
-        """Simulate market resolution"""
+        """Simulate settlement for a YES share on one outcome row."""
+        entry_price = min(max(position_price, 0.0), 1.0)
         if outcome == actual_outcome:
-            pnl = position_size * (1 - position_price)
+            pnl = position_size * (1 - entry_price)
             resolved_value = position_size
         else:
-            pnl = -position_size * position_price
-            resolved_value = 0
+            pnl = -position_size * entry_price
+            resolved_value = 0.0
 
         return {
             "outcome": outcome,

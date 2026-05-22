@@ -83,6 +83,7 @@ models/*.joblib
 models/*.json
 models/*.pkl
 models/*_feature_importance.csv
+backtesting-output/
 
 # Local tooling
 .claude/

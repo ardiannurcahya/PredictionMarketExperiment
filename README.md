@@ -140,7 +140,7 @@ polymarket-trading/
 | 6 | Inference Service (wire to Redis) | ✅ Done |
 | 7 | Dataset Builder | ✅ Done |
 | 8 | ML Training Pipeline | ✅ Baseline 5m + 15m models live |
-| 9 | Backtesting Engine | ⏳ Pending |
+| 9 | Backtesting Engine | ✅ Baseline runnable |
 | 10 | Paper Trading (30 days) | ⏳ Pending |
 | 11 | Execution Engine | ⏳ Pending |
 | 12 | Risk Management | ⏳ Pending |
@@ -175,6 +175,15 @@ polymarket-trading/
 - `ml-training/main.py train-all` trains both `5m` and `15m` in one command
 - Inference service currently loads both baseline models: `5m` and `15m`
 - `15m` training uses dataset-builder raw-history backfill when `features_eav` history does not yet overlap resolved labels
+
+### Phase 9 Baseline (Live Now)
+- `backtesting/main.py status` checks dataset and model readiness for `5m` and `15m`
+- `backtesting/main.py backtest` runs one timeframe backtest from model + dataset artifacts
+- `backtesting/main.py backtest-all` runs both timeframes and exports:
+- metrics JSON
+- trades CSV
+- equity curve CSV
+- Backtest entries use spread, slippage, and trading fee simulation before market-resolution settlement
 
 ## ClickHouse Tables (Phase 1-5)
 
@@ -220,6 +229,21 @@ python main.py validate --timeframe 15m --input-file ../dataset-builder/data/dat
 
 # Train both baseline models and write metadata / feature importance artifacts
 python main.py train-all --dataset-dir ../dataset-builder/data/datasets --output-dir ../models --min-rows 20 --auto-validate
+```
+
+**Phase 9 commands:**
+
+```bash
+cd backtesting
+
+# Inspect model/dataset readiness
+python main.py status --dataset-dir ../dataset-builder/data/datasets --models-dir ../models
+
+# Run one timeframe backtest
+python main.py backtest --timeframe 5m --dataset-dir ../dataset-builder/data/datasets --models-dir ../models --output-dir ../backtesting-output
+
+# Run both baseline backtests
+python main.py backtest-all --dataset-dir ../dataset-builder/data/datasets --models-dir ../models --output-dir ../backtesting-output
 ```
 
 **Next immediate task:** Accumulate more overlapping resolved labels and realtime `15m` feature history, then retrain with larger sample sizes and add proper walk-forward folds.

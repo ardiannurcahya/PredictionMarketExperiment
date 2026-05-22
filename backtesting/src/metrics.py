@@ -9,12 +9,18 @@ import structlog
 logger = structlog.get_logger()
 
 
+def _trade_pnl(trade: dict) -> float:
+    if "net_pnl" in trade:
+        return trade.get("net_pnl", 0.0)
+    return trade.get("pnl", 0.0)
+
+
 def calculate_pnl_metrics(trades: list[dict]) -> dict[str, Any]:
     """Calculate PnL metrics from trade list"""
     if not trades:
         return {}
 
-    pnls = [t.get("pnl", 0) for t in trades]
+    pnls = [_trade_pnl(t) for t in trades]
     winning = [p for p in pnls if p > 0]
     losing = [p for p in pnls if p <= 0]
 
@@ -109,7 +115,7 @@ def calculate_profit_factor(trades: list[dict]) -> float:
     if not trades:
         return 0.0
 
-    pnls = [t.get("pnl", 0) for t in trades]
+    pnls = [_trade_pnl(t) for t in trades]
     gross_profit = sum(p for p in pnls if p > 0)
     gross_loss = abs(sum(p for p in pnls if p < 0))
 
@@ -121,7 +127,7 @@ def calculate_expectancy(trades: list[dict]) -> float:
     if not trades:
         return 0.0
 
-    pnls = [t.get("pnl", 0) for t in trades]
+    pnls = [_trade_pnl(t) for t in trades]
     return np.mean(pnls)
 
 

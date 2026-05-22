@@ -29,7 +29,7 @@ Build an autonomous machine learning trading system for Polymarket that:
 | 6 | Inference Service (wire to Redis) | In Progress |
 | 7 | Dataset Builder | Pending |
 | 8 | ML Training Pipeline | Baseline 5m + 15m live |
-| 9 | Backtesting Engine | Pending |
+| 9 | Backtesting Engine | Baseline runnable |
 | 10 | Paper Trading (30 days) | Pending |
 | 11 | Execution Engine | Pending |
 | 12 | Risk Management | Pending |
@@ -458,6 +458,13 @@ taker_fee: ~1-2% (market orders)
 * Realistic fills
 * Stable backtest engine
 * Minimum 100 trades for statistical significance
+
+Current state:
+
+* `backtesting/main.py status` reports dataset/model readiness for `5m` and `15m`
+* `backtesting/main.py backtest` and `backtest-all` run end-to-end against current model artifacts
+* Backtest outputs are written as metrics JSON, trades CSV, and equity CSV
+* Current live baseline shows `5m` produces trades while `15m` is still too weak to trigger entries at the default confidence threshold
 
 ## Phase 9 Implementation Checklist
 

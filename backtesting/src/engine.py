@@ -1,220 +1,243 @@
-"""Backtesting engine"""
+"""Backtesting engine for Polymarket prediction-market strategies."""
 
-import pandas as pd
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any, Optional
+
 import numpy as np
-from typing import Optional, Any
-from dataclasses import dataclass
-
+import pandas as pd
 import structlog
+
+from .metrics import generate_metrics_report
+from .simulator import SimulationConfig, TradeSimulator
 
 logger = structlog.get_logger()
 
 
 @dataclass
-class Trade:
-    id: str
+class BacktestConfig:
+    initial_capital: float = 10000.0
+    position_size_fraction: float = 0.02
+    max_position_per_market: float = 0.05
+    max_total_exposure: float = 0.20
+    confidence_threshold: float = 0.6
+    min_confidence: float = 0.1
+
+
+@dataclass
+class BacktestTrade:
     market_id: str
+    timeframe: str
     outcome: str
-    side: str
-    entry_price: float
-    exit_price: Optional[float]
-    size: float
-    entry_time: pd.Timestamp
-    exit_time: Optional[pd.Timestamp]
-    pnl: Optional[float]
-    status: str
+    action: str
+    entry_timestamp: str
+    resolve_timestamp: str
+    entry_price_raw: float
+    entry_price_effective: float
+    stake: float
+    won: bool
+    gross_pnl: float
+    net_pnl: float
+    spread_cost: float
+    slippage: float
+    trading_fee: float
+    total_cost: float
+    holding_seconds: float
+    probability_up: float
+    confidence: float
 
 
 class BacktestEngine:
     def __init__(
         self,
-        initial_capital: float = 10000.0,
-        position_size: float = 0.02,
-        max_position_per_market: float = 0.05,
-        max_total_exposure: float = 0.20,
+        config: Optional[BacktestConfig] = None,
+        simulation: Optional[SimulationConfig] = None,
     ):
-        self.initial_capital = initial_capital
-        self.capital = initial_capital
-        self.position_size = position_size
-        self.max_position_per_market = max_position_per_market
-        self.max_total_exposure = max_total_exposure
+        self.config = config or BacktestConfig()
+        self.simulator = TradeSimulator(simulation or SimulationConfig())
+        self._reset()
 
-        self.trades: list[Trade] = []
-        self.open_positions: dict[str, Trade] = {}
+    def _reset(self) -> None:
+        self.capital = self.config.initial_capital
+        self.trades: list[BacktestTrade] = []
         self.equity_curve: list[dict[str, Any]] = []
 
     def run(
         self,
-        df: pd.DataFrame,
-        predictions: pd.Series,
-        market_id: str,
+        dataset: pd.DataFrame,
+        probability_up: pd.Series,
+        timeframe: str,
     ) -> dict[str, Any]:
-        """Run backtest"""
-        logger.info("Starting backtest", rows=len(df), market_id=market_id)
+        """Run a resolved-market backtest over one timeframe dataset.
 
-        for i in range(len(df)):
-            row = df.iloc[i]
-            pred = predictions.iloc[i]
+        The dataset contains one row per (market_id, outcome) snapshot before
+        resolution. We simulate an entry at snapshot time and settle at market
+        resolution using the row label.
+        """
+        self._reset()
+        df = dataset.copy().reset_index(drop=True)
+        probs = probability_up.reset_index(drop=True)
 
-            self._process_signals(row, pred, market_id, i)
-            self._update_equity(row, i)
+        logger.info("backtest.start", timeframe=timeframe, rows=len(df))
 
-        self._close_all_positions(df.iloc[-1])
+        for i, row in df.iterrows():
+            proba = float(probs.iloc[i])
+            confidence = abs(proba - 0.5) * 2
+            action = self._signal_for_row(row, proba, confidence)
+            if action == "NO_TRADE":
+                self._record_equity(row)
+                continue
 
-        return self._calculate_metrics()
+            trade = self._simulate_trade(row, timeframe, action, proba, confidence)
+            if trade is None:
+                self._record_equity(row)
+                continue
 
-    def _process_signals(
-        self,
-        row: pd.Series,
-        prediction: float,
-        market_id: str,
-        index: int,
-    ):
-        """Process trading signals"""
-        if prediction > 0.6:
-            self._open_position(row, market_id, "UP", "BUY", index)
-        elif prediction < 0.4:
-            self._open_position(row, market_id, "DOWN", "BUY", index)
+            self.trades.append(trade)
+            self.capital += trade.net_pnl
+            self._record_equity(row)
 
-    def _open_position(
-        self,
-        row: pd.Series,
-        market_id: str,
-        outcome: str,
-        side: str,
-        index: int,
-    ):
-        """Open a new position"""
-        position_id = f"{market_id}_{outcome}_{index}"
-
-        if position_id in self.open_positions:
-            return
-
-        trade_size = self.capital * self.position_size
-
-        if trade_size > self.capital * self.max_position_per_market:
-            trade_size = self.capital * self.max_position_per_market
-
-        total_exposure = sum(t.size for t in self.open_positions.values())
-        if total_exposure + trade_size > self.capital * self.max_total_exposure:
-            return
-
-        trade = Trade(
-            id=position_id,
-            market_id=market_id,
-            outcome=outcome,
-            side=side,
-            entry_price=row.get("midpoint", row.get("close_odds", 0.5)),
-            exit_price=None,
-            size=trade_size,
-            entry_time=row.name if hasattr(row, "name") else pd.Timestamp.now(),
-            exit_time=None,
-            pnl=None,
-            status="OPEN",
-        )
-
-        self.open_positions[position_id] = trade
-        self.trades.append(trade)
-
-    def _close_position(
-        self,
-        position_id: str,
-        exit_price: float,
-        exit_time: pd.Timestamp,
-    ):
-        """Close an existing position"""
-        if position_id not in self.open_positions:
-            return
-
-        trade = self.open_positions[position_id]
-        trade.exit_price = exit_price
-        trade.exit_time = exit_time
-        trade.status = "CLOSED"
-
-        if trade.outcome == "UP":
-            trade.pnl = (exit_price - trade.entry_price) * trade.size
-        else:
-            trade.pnl = (trade.entry_price - exit_price) * trade.size
-
-        self.capital += trade.pnl
-
-        del self.open_positions[position_id]
-
-    def _close_all_positions(self, row: pd.Series):
-        """Close all open positions"""
-        for position_id in list(self.open_positions.keys()):
-            self._close_position(
-                position_id,
-                row.get("midpoint", row.get("close_odds", 0.5)),
-                row.name if hasattr(row, "name") else pd.Timestamp.now(),
-            )
-
-    def _update_equity(self, row: pd.Series, index: int):
-        """Update equity curve"""
-        unrealized_pnl = 0
-        for trade in self.open_positions.values():
-            current_price = row.get("midpoint", row.get("close_odds", trade.entry_price))
-            if trade.outcome == "UP":
-                unrealized_pnl += (current_price - trade.entry_price) * trade.size
-            else:
-                unrealized_pnl += (trade.entry_price - current_price) * trade.size
-
-        self.equity_curve.append({
-            "index": index,
-            "timestamp": row.name if hasattr(row, "name") else index,
-            "capital": self.capital,
-            "unrealized_pnl": unrealized_pnl,
-            "equity": self.capital + unrealized_pnl,
-        })
-
-    def _calculate_metrics(self) -> dict[str, Any]:
-        """Calculate backtest metrics"""
-        if not self.trades:
-            return {}
-
-        closed_trades = [t for t in self.trades if t.status == "CLOSED"]
-        winning_trades = [t for t in closed_trades if t.pnl > 0]
-        losing_trades = [t for t in closed_trades if t.pnl <= 0]
-
-        total_pnl = sum(t.pnl for t in closed_trades)
-        win_rate = len(winning_trades) / len(closed_trades) if closed_trades else 0
-
-        gross_profit = sum(t.pnl for t in winning_trades)
-        gross_loss = abs(sum(t.pnl for t in losing_trades))
-        profit_factor = gross_profit / gross_loss if gross_loss > 0 else float("inf")
-
+        trade_records = [asdict(trade) for trade in self.trades]
         equity_df = pd.DataFrame(self.equity_curve)
-        if not equity_df.empty:
-            max_drawdown = self._calculate_max_drawdown(equity_df["equity"])
-            sharpe_ratio = self._calculate_sharpe_ratio(equity_df["equity"])
-        else:
-            max_drawdown = 0
-            sharpe_ratio = 0
+        report = generate_metrics_report(
+            trade_records,
+            equity_df["equity"] if not equity_df.empty else pd.Series(dtype=float),
+        )
+        report.update(
+            {
+                "timeframe": timeframe,
+                "initial_capital": self.config.initial_capital,
+                "final_equity": self.capital,
+                "return_pct": ((self.capital - self.config.initial_capital) / self.config.initial_capital) * 100,
+                "trades": trade_records,
+                "equity_curve": self.equity_curve,
+            }
+        )
+        logger.info(
+            "backtest.complete",
+            timeframe=timeframe,
+            trades=len(self.trades),
+            final_equity=self.capital,
+        )
+        return report
+
+    def save_report(self, report: dict[str, Any], output_dir: Path, prefix: str) -> dict[str, Path]:
+        output_dir.mkdir(parents=True, exist_ok=True)
+        metrics_path = output_dir / f"{prefix}_metrics.json"
+        trades_path = output_dir / f"{prefix}_trades.csv"
+        equity_path = output_dir / f"{prefix}_equity.csv"
+
+        metrics_only = {k: v for k, v in report.items() if k not in {"trades", "equity_curve"}}
+        metrics_path.write_text(pd.Series(metrics_only).to_json(indent=2), encoding="utf-8")
+        pd.DataFrame(report.get("trades", [])).to_csv(trades_path, index=False)
+        pd.DataFrame(report.get("equity_curve", [])).to_csv(equity_path, index=False)
 
         return {
-            "total_trades": len(closed_trades),
-            "winning_trades": len(winning_trades),
-            "losing_trades": len(losing_trades),
-            "win_rate": win_rate,
-            "total_pnl": total_pnl,
-            "profit_factor": profit_factor,
-            "max_drawdown": max_drawdown,
-            "sharpe_ratio": sharpe_ratio,
-            "final_equity": self.capital,
-            "return_pct": (self.capital - self.initial_capital) / self.initial_capital * 100,
+            "metrics": metrics_path,
+            "trades": trades_path,
+            "equity": equity_path,
         }
 
-    def _calculate_max_drawdown(self, equity: pd.Series) -> float:
-        """Calculate maximum drawdown"""
-        peak = equity.expanding(min_periods=1).max()
-        drawdown = (equity - peak) / peak
-        return abs(drawdown.min())
+    def _signal_for_row(self, row: pd.Series, probability_up: float, confidence: float) -> str:
+        if confidence < self.config.min_confidence:
+            return "NO_TRADE"
 
-    def _calculate_sharpe_ratio(self, equity: pd.Series, risk_free_rate: float = 0.0) -> float:
-        """Calculate Sharpe ratio"""
-        returns = equity.pct_change().dropna()
-        if returns.empty:
-            return 0.0
+        if row["outcome"] == "UP" and probability_up >= self.config.confidence_threshold:
+            return "BUY_YES"
+        if row["outcome"] == "DOWN" and probability_up <= (1 - self.config.confidence_threshold):
+            return "BUY_NO"
+        return "NO_TRADE"
 
-        excess_returns = returns - risk_free_rate / 252
-        return np.sqrt(252) * excess_returns.mean() / excess_returns.std() if excess_returns.std() > 0 else 0.0
+    def _simulate_trade(
+        self,
+        row: pd.Series,
+        timeframe: str,
+        action: str,
+        probability_up: float,
+        confidence: float,
+    ) -> Optional[BacktestTrade]:
+        stake = min(
+            self.capital * self.config.position_size_fraction,
+            self.capital * self.config.max_position_per_market,
+        )
+        if stake <= 0:
+            return None
+
+        orderbook = self._build_orderbook_snapshot(row)
+        fill = self.simulator.simulate_fill(
+            order_price=float(row.get("odds_level", 0.5)),
+            order_size=stake,
+            side="BUY",
+            orderbook=orderbook,
+        )
+
+        actual_outcome = row["outcome"] if int(row["label"]) == 1 else ("DOWN" if row["outcome"] == "UP" else "UP")
+        resolution = self.simulator.simulate_resolution(
+            position_price=float(fill["effective_price"]),
+            position_size=stake,
+            outcome=row["outcome"],
+            actual_outcome=actual_outcome,
+        )
+
+        gross_pnl = float(resolution["pnl"])
+        total_cost = float(fill["total_cost"] * stake)
+        net_pnl = gross_pnl - total_cost
+        timestamp = pd.to_datetime(row["timestamp"])
+        market_end = pd.to_datetime(row["market_end"])
+
+        return BacktestTrade(
+            market_id=str(row["market_id"]),
+            timeframe=timeframe,
+            outcome=str(row["outcome"]),
+            action=action,
+            entry_timestamp=timestamp.isoformat(),
+            resolve_timestamp=market_end.isoformat(),
+            entry_price_raw=float(row.get("odds_level", 0.5)),
+            entry_price_effective=float(fill["effective_price"]),
+            stake=stake,
+            won=bool(resolution["won"]),
+            gross_pnl=gross_pnl,
+            net_pnl=net_pnl,
+            spread_cost=float(fill["spread_cost"]),
+            slippage=float(fill["slippage"]),
+            trading_fee=float(fill["trading_fee"]),
+            total_cost=total_cost,
+            holding_seconds=max((market_end - timestamp).total_seconds(), 0.0),
+            probability_up=probability_up,
+            confidence=confidence,
+        )
+
+    def _build_orderbook_snapshot(self, row: pd.Series) -> dict[str, float]:
+        midpoint = float(np.clip(row.get("odds_level", 0.5), 0.001, 0.999))
+        quoted_spread = abs(float(row.get("quoted_spread", 0.02)))
+        spread = quoted_spread if quoted_spread > 0 else 0.02
+
+        best_bid = max(0.001, midpoint - spread / 2)
+        best_ask = min(0.999, midpoint + spread / 2)
+        if best_ask <= best_bid:
+            best_bid = max(0.001, midpoint - 0.01)
+            best_ask = min(0.999, midpoint + 0.01)
+
+        base_depth = max(float(row.get("avg_trade_size", 100.0)) * 10, 100.0)
+        imbalance = float(np.clip(row.get("orderbook_imbalance", 0.0), -1.0, 1.0))
+        bid_size = max(base_depth * (1 + imbalance), 1.0)
+        ask_size = max(base_depth * (1 - imbalance), 1.0)
+
+        return {
+            "best_bid": best_bid,
+            "best_ask": best_ask,
+            "bid_size": bid_size,
+            "ask_size": ask_size,
+        }
+
+    def _record_equity(self, row: pd.Series) -> None:
+        self.equity_curve.append(
+            {
+                "timestamp": pd.to_datetime(row["timestamp"]).isoformat(),
+                "market_id": str(row["market_id"]),
+                "capital": self.capital,
+                "equity": self.capital,
+            }
+        )
