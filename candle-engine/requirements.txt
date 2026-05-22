@@ -9,4 +9,4 @@ structlog>=24.1.0
 pyarrow>=15.0.0
 prometheus-client>=0.20.0
 schedule>=1.2.0
-pydantic>=2.5.0
+pydantic>=2.13.4
