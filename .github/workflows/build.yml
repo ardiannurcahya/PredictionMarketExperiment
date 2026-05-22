@@ -14,6 +14,7 @@ jobs:
   build-collector:
     name: Build Collector (Go)
     runs-on: ubuntu-latest
+    if: github.actor != 'dependabot[bot]'
     permissions:
       contents: read
       packages: write
@@ -56,6 +57,7 @@ jobs:
   build-candle-engine:
     name: Build Candle Engine (Python)
     runs-on: ubuntu-latest
+    if: github.actor != 'dependabot[bot]'
     permissions:
       contents: read
       packages: write
@@ -98,6 +100,7 @@ jobs:
   build-feature-computer:
     name: Build Feature Computer (Python)
     runs-on: ubuntu-latest
+    if: github.actor != 'dependabot[bot]'
     permissions:
       contents: read
       packages: write
