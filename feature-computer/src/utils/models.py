@@ -14,7 +14,6 @@ class Outcome(str, Enum):
 class Timeframe(str, Enum):
     M5 = "5m"
     M15 = "15m"
-    H1 = "1h"
 
 
 class Side(str, Enum):

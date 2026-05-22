@@ -72,7 +72,6 @@ class CandleConfig(BaseModel):
     timeframes: dict[str, TimeframeConfig] = Field(default_factory=lambda: {
         "5m": TimeframeConfig(interval_seconds=300, description="5-minute candles"),
         "15m": TimeframeConfig(interval_seconds=900, description="15-minute candles"),
-        "1h": TimeframeConfig(interval_seconds=3600, description="1-hour candles"),
     })
     redis: RedisConfig = Field(default_factory=RedisConfig)
     clickhouse: ClickHouseConfig = Field(default_factory=ClickHouseConfig)

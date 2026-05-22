@@ -204,7 +204,7 @@ func (c *GammaClient) GetMarketBySlug(ctx context.Context, slug string) (*Market
 func (c *GammaClient) GetBTCMarkets(ctx context.Context) ([]Market, error) {
 	// BTC UP/DOWN markets use slug pattern: btc-updown-{5m|15m}-{epoch}
 	// Epochs are aligned to the timeframe boundary (UTC).
-	// 1h series does not exist on Polymarket.
+	// Only 5m and 15m BTC series exist on Polymarket.
 	now := time.Now().Unix()
 
 	type pattern struct {

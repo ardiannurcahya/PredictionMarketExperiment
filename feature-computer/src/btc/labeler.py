@@ -4,7 +4,7 @@ Labels are ONLY generated after market resolution is confirmed by the oracle.
 Labels are stored in ClickHouse with ReplacingMergeTree for correction support.
 """
 
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Optional
 
 from ..utils.logger import get_logger
@@ -89,20 +89,17 @@ class LabelGenerator:
 
         # Determine timeframe from series_slug or market_id
         timeframe = self._extract_timeframe(resolution.get("series_slug", ""))
-        market_duration_min = {"5m": 5, "15m": 15, "1h": 60}.get(timeframe, 5)
-        market_start = datetime(
-            resolved_at.year, resolved_at.month, resolved_at.day,
-            resolved_at.hour, resolved_at.minute
-        )  # This is approximate — we need the actual market start from metadata
-
-        # Estimate: resolution time minus duration
-        from datetime import timedelta
-        market_start_est = resolved_at - timedelta(minutes=market_duration_min)
-        market_start_est = market_start_est.replace(second=0, microsecond=0)
+        market_duration_min = {"5m": 5, "15m": 15}.get(timeframe, 5)
+        market_start_est, market_end_est = self._derive_market_window(
+            resolution=resolution,
+            resolved_at=resolved_at,
+            timeframe=timeframe,
+            duration_minutes=market_duration_min,
+        )
 
         # Get BTC prices at market start and resolution
         btc_open = self._get_btc_price(market_start_est)
-        btc_close = self._get_btc_price(resolved_at)
+        btc_close = self._get_btc_price(market_end_est)
 
         if btc_open is None or btc_close is None:
             logger.warning("Missing BTC price for label",
@@ -111,10 +108,19 @@ class LabelGenerator:
                            btc_close=btc_close is not None)
             return None
 
-        label = 1 if btc_close > btc_open else 0
+        winner = str(resolution.get("winner", "")).upper()
+        if winner in ("UP", "DOWN"):
+            label = 1 if winner == "UP" else 0
+        else:
+            logger.warning(
+                "Resolution winner missing or unexpected, falling back to BTC price label",
+                market_id=market_id,
+                winner=winner,
+            )
+            label = 1 if btc_close > btc_open else 0
 
         oracle_delay = max(
-            int((resolved_at - market_start_est).total_seconds()) - market_duration_min * 60,
+            int((resolved_at - market_end_est).total_seconds()),
             0
         )
 
@@ -127,6 +133,7 @@ class LabelGenerator:
                     market_id=market_id,
                     timeframe=timeframe,
                     label=label,
+                    winner=winner,
                     btc_open=btc_open,
                     btc_close=btc_close)
 
@@ -134,10 +141,10 @@ class LabelGenerator:
             "market_id": market_id,
             "timeframe": timeframe,
             "market_start": market_start_est,
-            "market_end": resolved_at,
+            "market_end": market_end_est,
             "btc_price_open": btc_open,
             "btc_price_close": btc_close,
-            "btc_price_source": "binance",
+            "btc_price_source": "oracle_winner_with_btc_audit",
             "label": label,
             "resolution_confirmed_at": resolved_at,
             "oracle_delay_seconds": oracle_delay,
@@ -198,3 +205,31 @@ class LabelGenerator:
         if match:
             return f"{match.group(1)}h"
         return "5m"
+
+    @staticmethod
+    def _derive_market_window(
+        resolution: dict,
+        resolved_at: datetime,
+        timeframe: str,
+        duration_minutes: int,
+    ) -> tuple[datetime, datetime]:
+        """Derive the market window used as the dataset feature cutoff."""
+        import re
+
+        duration_seconds = duration_minutes * 60
+        candidates = (
+            str(resolution.get("slug", "")),
+            str(resolution.get("series_slug", "")),
+            str(resolution.get("market_id", "")),
+        )
+        for candidate in candidates:
+            match = re.search(r"btc-updown-(?:\d+[mh])-([0-9]{10})", candidate.lower())
+            if match:
+                start = datetime.utcfromtimestamp(int(match.group(1)))
+                return start, start + timedelta(seconds=duration_seconds)
+
+        ts = int(resolved_at.replace(tzinfo=timezone.utc).timestamp())
+        end_epoch = ts - (ts % duration_seconds)
+        market_end = datetime.utcfromtimestamp(end_epoch)
+        market_start = market_end - timedelta(seconds=duration_seconds)
+        return market_start, market_end

@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS polymarket.polymarket_candles (
     timestamp DateTime64(3),
     market_id String,
     outcome Enum8('UP' = 1, 'DOWN' = 0),
-    timeframe Enum8('5m' = 1, '15m' = 2, '1h' = 3),
+    timeframe Enum8('5m' = 1, '15m' = 2),
     open_odds Float64,
     high_odds Float64,
     low_odds Float64,
@@ -63,7 +63,7 @@ CREATE TABLE IF NOT EXISTS polymarket.features (
     timestamp DateTime64(3),
     market_id String,
     outcome Enum8('UP' = 1, 'DOWN' = 0),
-    timeframe Enum8('5m' = 1, '15m' = 2, '1h' = 3),
+    timeframe Enum8('5m' = 1, '15m' = 2),
     
     -- Polymarket features
     odds_momentum Float64,

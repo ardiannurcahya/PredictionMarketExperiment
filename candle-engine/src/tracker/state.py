@@ -116,12 +116,10 @@ class MarketStateTracker:
         market_id_lower = market_id.lower()
         
         # Try to parse timeframe from market ID
-        if "5m" in market_id_lower:
-            return 300.0  # 5 minutes
-        elif "15m" in market_id_lower:
+        if "15m" in market_id_lower:
             return 900.0  # 15 minutes
-        elif "1h" in market_id_lower:
-            return 3600.0  # 1 hour
+        elif "5m" in market_id_lower:
+            return 300.0  # 5 minutes
         
         return None
 

@@ -34,12 +34,10 @@ def parse_market_timeframe(market_id: str) -> Optional[str]:
     """Extract timeframe from market ID."""
     market_id_lower = market_id.lower()
     
-    if "5m" in market_id_lower or "5min" in market_id_lower:
-        return "5m"
-    elif "15m" in market_id_lower or "15min" in market_id_lower:
+    if "15m" in market_id_lower or "15min" in market_id_lower:
         return "15m"
-    elif "1h" in market_id_lower or "1hour" in market_id_lower:
-        return "1h"
+    elif "5m" in market_id_lower or "5min" in market_id_lower:
+        return "5m"
     
     return None
 

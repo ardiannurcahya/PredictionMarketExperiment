@@ -10,7 +10,6 @@ class Timeframe(str, Enum):
     """Timeframe enum matching ClickHouse schema."""
     FIVE_MIN = "5m"
     FIFTEEN_MIN = "15m"
-    ONE_HOUR = "1h"
 
     @property
     def seconds(self) -> int:
@@ -18,7 +17,6 @@ class Timeframe(str, Enum):
         mapping = {
             Timeframe.FIVE_MIN: 300,
             Timeframe.FIFTEEN_MIN: 900,
-            Timeframe.ONE_HOUR: 3600,
         }
         return mapping[self]
 
@@ -28,7 +26,6 @@ class Timeframe(str, Enum):
         mapping = {
             Timeframe.FIVE_MIN: 1,
             Timeframe.FIFTEEN_MIN: 2,
-            Timeframe.ONE_HOUR: 3,
         }
         return mapping[self]
 

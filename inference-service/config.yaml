@@ -15,7 +15,6 @@ ml:
   models:
     btc_5m: "btc_5m_v1.joblib"
     btc_15m: "btc_15m_v1.joblib"
-    btc_1h: "btc_1h_v1.joblib"
 
 # Service
 service:

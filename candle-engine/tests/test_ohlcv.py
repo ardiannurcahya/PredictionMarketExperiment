@@ -16,7 +16,6 @@ def config() -> CandleConfig:
         timeframes={
             "5m": TimeframeConfig(interval_seconds=300, description="5-minute candles"),
             "15m": TimeframeConfig(interval_seconds=900, description="15-minute candles"),
-            "1h": TimeframeConfig(interval_seconds=3600, description="1-hour candles"),
         }
     )
 
@@ -50,7 +49,7 @@ def test_process_trade_creates_candle(generator: OHLCVGenerator) -> None:
 
 def test_trade_updates_candle_ohlcv(generator: OHLCVGenerator) -> None:
     """Test that trades update candle OHLCV values."""
-    base_time = datetime.utcnow()
+    base_time = datetime(2024, 1, 1, 12, 0, 0)
     
     # First trade
     trade1 = TradeEvent(
@@ -103,7 +102,7 @@ def test_trade_updates_candle_ohlcv(generator: OHLCVGenerator) -> None:
 
 def test_orderbook_updates_midpoint(generator: OHLCVGenerator) -> None:
     """Test that orderbook updates candle midpoint."""
-    base_time = datetime.utcnow()
+    base_time = datetime(2024, 1, 1, 12, 0, 0)
     
     # Create a candle first
     trade = TradeEvent(

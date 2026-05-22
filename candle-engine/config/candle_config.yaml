@@ -8,9 +8,6 @@ timeframes:
   15m:
     interval_seconds: 900
     description: "15-minute candles"
-  1h:
-    interval_seconds: 3600
-    description: "1-hour candles"
 
 # Redis configuration
 redis:
