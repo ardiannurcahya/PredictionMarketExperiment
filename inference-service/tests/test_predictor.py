@@ -45,7 +45,7 @@ class TestBuildFeatureVector:
             "order_flow_imbalance": 0.1, "trade_intensity": 5.0, "avg_trade_size": 100.0,
             "trade_size_skew": 0.2, "orderbook_imbalance": 0.15, "quote_intensity": 3.0,
             "price_impact_kyle": 0.001, "btc_price": 67000.0, "btc_return_1m": 0.001,
-            "btc_return_5m": 0.003, "btc_volatility_1h": 0.01, "up_down_spread": -0.02,
+            "btc_return_5m": 0.003, "btc_volatility_60m": 0.01, "up_down_spread": -0.02,
             "up_down_prob_sum": 1.05,
         }
         vector, fill_ratio = predictor_with_redis._build_feature_vector(features)

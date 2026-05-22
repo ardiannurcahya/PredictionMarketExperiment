@@ -41,6 +41,9 @@ class RedisFeatureCache:
 
         try:
             pipe = self.redis.pipeline()
+            # Replace the hash atomically enough for our single-writer pattern so
+            # removed/renamed feature fields do not linger in Redis forever.
+            pipe.delete(key)
             pipe.hset(key, mapping=mapping)
             pipe.expire(key, self.ttl)
             pipe.execute()

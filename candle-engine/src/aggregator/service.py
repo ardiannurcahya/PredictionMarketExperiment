@@ -75,6 +75,7 @@ class CandleAggregator:
         # Flush remaining candles
         remaining_candles = self.ohlcv_generator.flush_all()
         if remaining_candles:
+            self._publish_candles(remaining_candles)
             self.clickhouse_writer.write_candles(remaining_candles)
             self.clickhouse_writer.flush_all()
         
@@ -165,6 +166,7 @@ class CandleAggregator:
                 # Write completed candles
                 if completed_candles:
                     logger.info("Writing completed candles", count=len(completed_candles))
+                    self._publish_candles(completed_candles)
                     self.clickhouse_writer.write_candles(completed_candles)
                     self.metrics["candles_generated"] += len(completed_candles)
                 
@@ -228,8 +230,13 @@ class CandleAggregator:
         
         # Write completed candles
         if completed_candles:
+            self._publish_candles(completed_candles)
             self.clickhouse_writer.write_candles(completed_candles)
             self.metrics["candles_generated"] += len(completed_candles)
+
+        self._publish_candles(
+            self.ohlcv_generator.get_market_candles(trade.market_id, trade.outcome)
+        )
         
         self.metrics["trades_processed"] += 1
 
@@ -258,14 +265,50 @@ class CandleAggregator:
         
         # Write completed candles
         if completed_candles:
+            self._publish_candles(completed_candles)
             self.clickhouse_writer.write_candles(completed_candles)
             self.metrics["candles_generated"] += len(completed_candles)
+
+        self._publish_candles(
+            self.ohlcv_generator.get_market_candles(orderbook.market_id, orderbook.outcome)
+        )
         
         self.metrics["orderbooks_processed"] += 1
 
     def _check_stale_candles(self) -> list:
         """Check for and complete stale candles."""
         return self.ohlcv_generator.check_stale_candles()
+
+    def _publish_candles(self, candles: list) -> None:
+        """Publish completed candles to Redis for downstream consumers."""
+        if not candles or not self.redis_client:
+            return
+        if not self.config.aggregation.publish_realtime:
+            return
+
+        stream_name = self.config.redis.streams["candles"]
+        try:
+            pipe = self.redis_client.pipeline()
+            for candle in candles:
+                pipe.xadd(
+                    stream_name,
+                    {
+                        "timestamp": candle.timestamp.isoformat(),
+                        "market_id": candle.market_id,
+                        "outcome": candle.outcome,
+                        "timeframe": candle.timeframe,
+                        "open_odds": str(candle.open_odds),
+                        "high_odds": str(candle.high_odds),
+                        "low_odds": str(candle.low_odds),
+                        "close_odds": str(candle.close_odds),
+                        "volume_shares": str(candle.volume_shares),
+                        "midpoint": str(candle.midpoint),
+                    },
+                    maxlen=10000,
+                )
+            pipe.execute()
+        except Exception as e:
+            logger.error("Failed to publish candles", error=str(e), count=len(candles))
 
     def _signal_handler(self, signum, frame) -> None:
         """Handle shutdown signals."""

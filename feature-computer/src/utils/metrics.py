@@ -131,7 +131,7 @@ checkpoint_last_timestamp = Gauge(
 # Feature drift metrics (for SPC)
 feature_current_mean = Gauge(
     "feature_current_mean",
-    "Current 1h rolling mean of feature value",
+    "Current 60-minute rolling mean of feature value",
     ["feature_name", "timeframe"],
     registry=_registry,
 )

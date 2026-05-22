@@ -228,9 +228,9 @@ feature_groups:
         output_type: float64
         valid_range: [-0.2, 0.2]
 
-      - name: btc_volatility_1h
+      - name: btc_volatility_60m
         version: v1
-        description: "BTC realized volatility over 1 hour"
+        description: "BTC realized volatility over 60 minutes"
         inputs: ["btc.close"]
         computation: btc_volatility
         params: {window: 60}

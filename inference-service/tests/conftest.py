@@ -19,7 +19,7 @@ def mock_model_manager(mock_model):
     """Mock ModelManager with all three timeframes loaded."""
     mgr = MagicMock()
     mgr.models_loaded.return_value = True
-    mgr.list_models.return_value = ["5m", "15m", "1h"]
+    mgr.list_models.return_value = ["5m", "15m"]
     mgr.get_model.return_value = mock_model
     return mgr
 
@@ -57,7 +57,7 @@ def mock_redis():
         "btc_price": "67000.0",
         "btc_return_1m": "0.001",
         "btc_return_5m": "0.003",
-        "btc_volatility_1h": "0.01",
+        "btc_volatility_60m": "0.01",
         "up_down_spread": "-0.02",
         "up_down_prob_sum": "1.05",
         "_as_of": "2026-05-18T12:00:00+00:00",

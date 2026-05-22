@@ -133,7 +133,7 @@ class ClickHouseFeatureWriter:
                     as_of DateTime64(3),
                     market_id String,
                     outcome Enum8('UP' = 1, 'DOWN' = 0),
-                    timeframe Enum8('5m' = 1, '15m' = 2, '1h' = 3),
+                    timeframe Enum8('5m' = 1, '15m' = 2),
                     feature_name LowCardinality(String),
                     feature_value Float64,
                     feature_version LowCardinality(String) DEFAULT 'v1',
@@ -154,7 +154,7 @@ class ClickHouseFeatureWriter:
             self.client.command(f"""
                 CREATE TABLE IF NOT EXISTS {self.config.database}.labels (
                     market_id String,
-                    timeframe Enum8('5m' = 1, '15m' = 2, '1h' = 3),
+                    timeframe Enum8('5m' = 1, '15m' = 2),
                     market_start DateTime64(0),
                     market_end DateTime64(0),
                     btc_price_open Float64,

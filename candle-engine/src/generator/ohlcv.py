@@ -173,6 +173,14 @@ class OHLCVGenerator:
         self.completed_candles.clear()
         return candles
 
+    def get_market_candles(self, market_id: str, outcome: str) -> list[Candle]:
+        """Return active candles for one market/outcome across timeframes."""
+        return [
+            candle
+            for (mid, out, _tf), candle in self.active_candles.items()
+            if mid == market_id and out == outcome
+        ]
+
     def flush_all(self) -> list[Candle]:
         """Flush all active candles (for shutdown)."""
         candles = []

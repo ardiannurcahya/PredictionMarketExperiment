@@ -21,7 +21,7 @@ FEATURE_ORDER = [
     "order_flow_imbalance", "trade_intensity", "avg_trade_size",
     "trade_size_skew", "orderbook_imbalance", "quote_intensity",
     "price_impact_kyle", "btc_price", "btc_return_1m", "btc_return_5m",
-    "btc_volatility_1h", "up_down_spread", "up_down_prob_sum",
+    "btc_volatility_60m", "up_down_spread", "up_down_prob_sum",
 ]
 
 FEATURE_COUNT = len(FEATURE_ORDER)
