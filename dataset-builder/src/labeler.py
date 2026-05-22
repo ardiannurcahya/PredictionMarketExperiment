@@ -65,5 +65,47 @@ def validate_no_future_leakage(
     labels: pd.Series,
     timestamp_column: str = "timestamp",
 ) -> bool:
-    """Validate that no future information is leaked into features"""
-    return True
+    """Validate that feature timestamps are strictly before label timestamps.
+
+    For the polymarket dataset, 'labels' is not used directly here — the check
+    uses 'timestamp' vs 'market_end' columns in the features DataFrame.
+    Returns True if no leakage is detected.
+    """
+    if timestamp_column not in features.columns:
+        return True
+    if "market_end" not in features.columns:
+        return True
+    ts = pd.to_datetime(features[timestamp_column])
+    market_end = pd.to_datetime(features["market_end"])
+    return bool((ts < market_end).all())
+
+
+def label_from_resolution(winner: str) -> int:
+    """Convert market winner string to binary label. UP=1, DOWN=0."""
+    return 1 if winner.upper() == "UP" else 0
+
+
+def label_for_outcome(winner: str, outcome: str) -> int:
+    """Get label for a specific outcome. 1 if this outcome won, 0 otherwise."""
+    return 1 if winner.upper() == outcome.upper() else 0
+
+
+def validate_label_balance(
+    labels: pd.Series,
+    min_positive_rate: float = 0.3,
+    max_positive_rate: float = 0.7,
+) -> dict:
+    """Validate label class balance. Returns stats dict with 'balanced' bool key."""
+    n = len(labels)
+    if n == 0:
+        return {"balanced": False, "positive_rate": 0.0, "n": 0, "n_positive": 0, "n_negative": 0}
+    n_pos = int((labels == 1).sum())
+    n_neg = n - n_pos
+    rate = n_pos / n
+    return {
+        "balanced": min_positive_rate <= rate <= max_positive_rate,
+        "positive_rate": round(rate, 4),
+        "n": n,
+        "n_positive": n_pos,
+        "n_negative": n_neg,
+    }
