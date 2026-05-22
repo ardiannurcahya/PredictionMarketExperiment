@@ -42,6 +42,16 @@ class WalkForwardValidator:
             X_val, y_val = X.iloc[val_idx], y.iloc[val_idx]
             X_test, y_test = X.iloc[test_idx], y.iloc[test_idx]
 
+            if self._is_single_class(y_train) or self._is_single_class(y_val) or self._is_single_class(y_test):
+                logger.warning(
+                    "Skipping fold with single-class split",
+                    fold=i + 1,
+                    train_classes=int(y_train.nunique()),
+                    val_classes=int(y_val.nunique()),
+                    test_classes=int(y_test.nunique()),
+                )
+                continue
+
             trainer = XGBoostTrainer(params)
             train_metrics = trainer.train(X_train, y_train, X_val, y_val)
 
@@ -98,6 +108,10 @@ class WalkForwardValidator:
             "brier": brier_score_loss(y_true, y_pred),
             "accuracy": (y_pred_binary == y_true).mean(),
         }
+
+    @staticmethod
+    def _is_single_class(y: pd.Series) -> bool:
+        return int(y.nunique()) < 2
 
     def _aggregate_results(self) -> dict[str, float]:
         """Aggregate results across all folds"""
