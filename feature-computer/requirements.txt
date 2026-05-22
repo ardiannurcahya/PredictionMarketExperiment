@@ -3,4 +3,4 @@ clickhouse-connect>=0.7.0
 structlog>=24.1.0
 prometheus-client>=0.20.0
 pyyaml>=6.0.1
-requests>=2.31.0
+requests>=2.33.0
