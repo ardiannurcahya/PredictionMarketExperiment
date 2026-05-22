@@ -459,6 +459,59 @@ taker_fee: ~1-2% (market orders)
 * Stable backtest engine
 * Minimum 100 trades for statistical significance
 
+## Phase 9 Implementation Checklist
+
+### Backtesting Data Contract
+
+* [ ] Add a loader that reads model-ready datasets from `dataset-builder/data/datasets/<timeframe>/training/`
+* [ ] Add a loader for audit/full datasets so backtests can use `timestamp`, `market_end`, `btc_price_close`, and execution context
+* [ ] Define one canonical prediction frame schema: `timestamp`, `market_id`, `outcome`, `timeframe`, `probability_up`, `confidence`, `suggested_action`
+* [ ] Ensure prediction timestamps are strictly before execution timestamps used for fills
+
+### Signal Rules
+
+* [ ] Move signal thresholds out of hardcoded values into a config object
+* [ ] Support explicit actions: `BUY_YES`, `BUY_NO`, `NO_TRADE`
+* [ ] Define exit rules clearly:
+* [ ] hold to market resolution
+* [ ] close on opposite signal
+* [ ] close on confidence decay
+* [ ] close on time stop before resolution
+* [ ] Encode the chosen exit rule in the backtest report metadata
+
+### Execution Simulation
+
+* [ ] Wire `backtesting/src/engine.py` to `backtesting/src/simulator.py` instead of using midpoint directly
+* [ ] Simulate entry fills from best bid/ask plus slippage and fees
+* [ ] Simulate exit fills with the same execution model
+* [ ] Add prediction-market resolution payoff logic explicitly:
+* [ ] `BUY_YES` wins `1 - entry_price` if outcome resolves UP
+* [ ] `BUY_NO` wins `1 - entry_price` if outcome resolves DOWN
+* [ ] Loss is capped at `entry_price`
+* [ ] Distinguish mark-to-market PnL from final resolution PnL in results
+
+### Position and Risk Rules
+
+* [ ] Enforce `position_size`, `max_position_per_market`, `max_total_exposure`, and `max_positions_open`
+* [ ] Reject duplicate entries on the same `(market_id, outcome)` unless pyramiding is explicitly allowed
+* [ ] Add optional cooldown after consecutive losses
+* [ ] Add optional daily stop and max drawdown stop in backtest mode
+
+### Reporting
+
+* [ ] Export trades to CSV/Parquet after each backtest run
+* [ ] Export equity curve to CSV/Parquet
+* [ ] Report metrics by timeframe (`5m` vs `15m`)
+* [ ] Report metrics by side (`BUY_YES` vs `BUY_NO`)
+* [ ] Report average holding time and resolution-hold share
+* [ ] Record run metadata: model file, dataset file, thresholds, fees, slippage params
+
+### Validation
+
+* [ ] Add unit tests for fill simulation and resolution payoff
+* [ ] Add regression tests for no-leakage execution timing
+* [ ] Add one smoke command that runs backtest on current `5m` and `15m` model outputs end-to-end
+
 ---
 
 # PHASE 10 — Paper Trading Engine
@@ -542,6 +595,59 @@ sharpe_ratio > 1.0
 * Correct PnL tracking
 * Accurate trade simulation
 * Meets minimum requirements above
+
+## Phase 10 Implementation Checklist
+
+### Live Inputs
+
+* [ ] Consume `market:predictions` Redis stream as the primary signal source
+* [ ] Deduplicate predictions by `(market_id, outcome, timeframe, timestamp)`
+* [ ] Read live execution prices from Redis feature cache or orderbook stream snapshots
+* [ ] Resolve market winners from `market_resolutions` for final settlement
+
+### Signal Orchestration
+
+* [ ] Convert inference output into explicit paper-trade intents
+* [ ] Ignore `NO_TRADE` signals
+* [ ] Reject signals when Redis/model/feature cache health is degraded
+* [ ] Enforce one active paper position per `(market_id, outcome)` unless explicitly configured otherwise
+
+### Position Lifecycle
+
+* [ ] Open paper positions with the same thresholds used in backtesting
+* [ ] Track states: `OPEN`, `MONITORING`, `CLOSING`, `CLOSED`, `RESOLVED`
+* [ ] Add explicit close triggers:
+* [ ] resolved market
+* [ ] opposite signal
+* [ ] max hold time
+* [ ] risk stop
+* [ ] Preserve entry price, current mark, realized PnL, unrealized PnL, and time to resolution
+
+### Persistence and Recovery
+
+* [ ] Persist open positions outside process memory
+* [ ] Persist closed trade history outside process memory
+* [ ] On restart, restore open positions and continue monitoring them
+* [ ] Record every state transition for audit/debugging
+
+### Dashboard and Monitoring
+
+* [ ] Extend dashboard endpoints to show live capital, exposure, and per-timeframe stats
+* [ ] Add endpoints for open positions, closed positions, and recent signal decisions
+* [ ] Expose Prometheus metrics for paper trades opened, closed, skipped, and resolved
+* [ ] Add alert conditions for stale predictions, stale prices, and unhealthy model/cache services
+
+### Validation and Exit Criteria
+
+* [ ] Add a paper-trading replay mode that consumes stored prediction events for deterministic tests
+* [ ] Verify PnL parity between paper engine and backtest logic on the same synthetic sequence
+* [ ] Run the full 30-day validation window before considering live execution
+* [ ] Track the required exit metrics continuously:
+* [ ] win rate > 55%
+* [ ] profit factor > 1.5
+* [ ] max drawdown < 15%
+* [ ] sharpe ratio > 1.0
+* [ ] total trades > 100
 
 ---
 
