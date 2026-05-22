@@ -53,9 +53,6 @@ Redis is the central message bus. All real-time data is published to Redis strea
 **Fully implemented but not yet wired into the live pipeline:**
 
 - `feature-engine/` — Polymarket-specific features (odds momentum, volatility, spread, orderbook imbalance, trade intensity)
-- `dataset-builder/` — label generation, time-series walk-forward split, Parquet/Feather export
-- `ml-training/` — XGBoost trainer, Optuna hyperparameter optimizer, walk-forward validator
-- `backtesting/` — backtest engine with spread/slippage simulation, equity curve, Sharpe/profit-factor metrics
 - `paper-trading/` — paper trading engine with FastAPI dashboard, position tracker, PnL calculation
 - `data-archiver/` — ClickHouse-to-Parquet CLI archiver
 

@@ -26,8 +26,8 @@ Build an autonomous machine learning trading system for Polymarket that:
 | 3 | Storage Layer | Done |
 | 4 | Candle Aggregation | Done |
 | 5 | Feature Engineering | Done |
-| 6 | Inference Service (wire to Redis) | In Progress |
-| 7 | Dataset Builder | Pending |
+| 6 | Inference Service (wire to Redis) | Done |
+| 7 | Dataset Builder | Done |
 | 8 | ML Training Pipeline | Baseline 5m + 15m live |
 | 9 | Backtesting Engine | Baseline runnable |
 | 10 | Paper Trading (30 days) | Pending |

@@ -209,7 +209,7 @@ Before live trading, the system must pass 30-day paper trading validation:
 
 ## Current Status & Next Steps
 
-**Done (Phase 0-8 baseline):** Data pipeline end-to-end - market data -> Redis streams -> features + labels -> ClickHouse -> datasets -> models -> inference.
+**Done (Phase 0-9 baseline):** Data pipeline end-to-end - market data -> Redis streams -> features + labels -> ClickHouse -> datasets -> models -> inference -> backtesting.
 
 **Live now:** `btc_5m_v1.joblib` and `btc_15m_v1.joblib` are both trained and loaded by the inference service.
 
@@ -249,6 +249,13 @@ python main.py backtest-all --dataset-dir ../dataset-builder/data/datasets --mod
 **Next immediate task:** Accumulate more overlapping resolved labels and realtime `15m` feature history, then retrain with larger sample sizes and add proper walk-forward folds.
 
 **Data collection started:** 2026-05-18. First model trainable after ~2026-06-17.
+
+## CI/CD & Security
+
+- Dependabot configured for all ecosystems (Python, Go, Docker, GitHub Actions)
+- Dependabot PRs skip Docker builds to save CI tokens
+- Vulnerable dependencies updated (Go 1.26.3, fastapi 0.136.1, python-dotenv 1.2.2, requests 2.33.0)
+- `.gitignore` covers local artifacts (datasets, models, backtesting output)
 
 ## License
 
