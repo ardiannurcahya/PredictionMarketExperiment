@@ -168,6 +168,14 @@ polymarket-trading/
 - Prometheus metrics on port 9105
 - 36 unit tests + comprehensive E2E validation pipeline (79 checks)
 
+### Phase 8 Baseline (Live Now)
+- `ml-training/main.py status` shows dataset row counts and adaptive validation sizes for `5m` and `15m`
+- `ml-training/main.py validate --auto-validate` runs walk-forward validation sized to the current dataset
+- `ml-training/main.py train` trains one timeframe and writes model metadata + feature importance CSV
+- `ml-training/main.py train-all` trains both `5m` and `15m` in one command
+- Inference service currently loads both baseline models: `5m` and `15m`
+- `15m` training uses dataset-builder raw-history backfill when `features_eav` history does not yet overlap resolved labels
+
 ## ClickHouse Tables (Phase 1-5)
 
 | Table | Purpose | Status |
@@ -197,6 +205,22 @@ Before live trading, the system must pass 30-day paper trading validation:
 **Live now:** `btc_5m_v1.joblib` and `btc_15m_v1.joblib` are both trained and loaded by the inference service.
 
 **Important implementation note:** `15m` historical training currently uses a raw-history dataset fallback in `dataset-builder` when `features_eav` has not yet accumulated overlapping resolved-market snapshots. Realtime `15m` features are now flowing through `market:candles` into `features_eav` after the candle-stream publishing fix.
+
+**Phase 8 commands:**
+
+```bash
+cd ml-training
+
+# Inspect current dataset readiness
+python main.py status --dataset-dir ../dataset-builder/data/datasets
+
+# Adaptive walk-forward validation on current live data
+python main.py validate --timeframe 5m --input-file ../dataset-builder/data/datasets/5m/training/training_5m.parquet --auto-validate
+python main.py validate --timeframe 15m --input-file ../dataset-builder/data/datasets/15m/training/training_15m.parquet --auto-validate
+
+# Train both baseline models and write metadata / feature importance artifacts
+python main.py train-all --dataset-dir ../dataset-builder/data/datasets --output-dir ../models --min-rows 20 --auto-validate
+```
 
 **Next immediate task:** Accumulate more overlapping resolved labels and realtime `15m` feature history, then retrain with larger sample sizes and add proper walk-forward folds.
 

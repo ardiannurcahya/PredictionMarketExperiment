@@ -292,6 +292,7 @@ Current state:
 * `btc_5m_v1.joblib` trained and loaded by inference service
 * `btc_15m_v1.joblib` trained and loaded by inference service
 * `15m` training currently relies on raw-history backfill until more overlapping `features_eav` history accumulates
+* `ml-training` now exposes runnable baseline commands: `status`, `validate`, `train`, and `train-all`
 
 ---
 
@@ -379,6 +380,7 @@ models/
 * No severe overfitting
 * Profitable after simulated fees
 * Model registered in MLflow
+* Baseline training workflow can run against current live datasets, even while data history is still small
 
 ---
 
