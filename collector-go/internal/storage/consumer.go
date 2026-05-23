@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,13 +19,13 @@ import (
 )
 
 type ClickHouseConsumer struct {
-	redisClient   *redis.Client
-	conn          driver.Conn
-	config        *config.Config
-	logger        *zap.Logger
-	batchSize     int
-	flushInterval time.Duration
-	tradeBatch    []TradeRecord
+	redisClient    *redis.Client
+	conn           driver.Conn
+	config         *config.Config
+	logger         *zap.Logger
+	batchSize      int
+	flushInterval  time.Duration
+	tradeBatch     []TradeRecord
 	orderbookBatch []OrderbookRecord
 }
 
@@ -70,14 +71,14 @@ func NewClickHouseConsumer(config *config.Config, logger *zap.Logger) (*ClickHou
 	chURL := config.ClickHouse.URL
 	chURL = strings.TrimPrefix(chURL, "http://")
 	chURL = strings.TrimPrefix(chURL, "https://")
-	
+
 	// Use native protocol port (9000) instead of HTTP (8123)
 	// Split host:port and replace port
 	parts := strings.Split(chURL, ":")
 	if len(parts) == 2 {
 		chURL = parts[0] + ":9000"
 	}
-	
+
 	// Connect to ClickHouse
 	conn, err := clickhouse.Open(&clickhouse.Options{
 		Addr: []string{chURL},
@@ -204,7 +205,7 @@ func (c *ClickHouseConsumer) processMessage(ctx context.Context, stream string, 
 			c.logger.Error("Failed to unmarshal trade", zap.Error(err))
 			return
 		}
-		
+
 		trade := parser.TradeEvent{
 			MarketID:  fmt.Sprintf("%v", rawTrade["market_id"]),
 			Outcome:   fmt.Sprintf("%v", rawTrade["outcome"]),
@@ -212,7 +213,7 @@ func (c *ClickHouseConsumer) processMessage(ctx context.Context, stream string, 
 			Size:      parser.ToFloat64(rawTrade["size"]),
 			Side:      fmt.Sprintf("%v", rawTrade["side"]),
 			TradeID:   fmt.Sprintf("%v", rawTrade["trade_id"]),
-			Timestamp: time.Now().UTC(),
+			Timestamp: parseEventTimestamp(rawTrade, msg.ID),
 		}
 		c.addTradeToBatch(trade)
 
@@ -223,14 +224,14 @@ func (c *ClickHouseConsumer) processMessage(ctx context.Context, stream string, 
 			c.logger.Error("Failed to unmarshal orderbook", zap.Error(err))
 			return
 		}
-		
+
 		bestBid := parser.ToFloat64(rawOrderbook["best_bid"])
 		bestAsk := parser.ToFloat64(rawOrderbook["best_ask"])
 		bidSize := parser.ToFloat64(rawOrderbook["bid_size"])
 		askSize := parser.ToFloat64(rawOrderbook["ask_size"])
 		midpoint := parser.ToFloat64(rawOrderbook["midpoint"])
 		spread := parser.ToFloat64(rawOrderbook["spread"])
-		
+
 		orderbook := parser.OrderbookEvent{
 			MarketID:  fmt.Sprintf("%v", rawOrderbook["market_id"]),
 			Outcome:   fmt.Sprintf("%v", rawOrderbook["outcome"]),
@@ -240,13 +241,48 @@ func (c *ClickHouseConsumer) processMessage(ctx context.Context, stream string, 
 			AskSize:   askSize,
 			Midpoint:  midpoint,
 			Spread:    spread,
-			Timestamp: time.Now().UTC(),
+			Timestamp: parseEventTimestamp(rawOrderbook, msg.ID),
 		}
 		c.addOrderbookToBatch(orderbook)
 	}
 
 	// Acknowledge message
 	c.redisClient.XAck(ctx, stream, c.config.Redis.ConsumerGroup, msg.ID)
+}
+
+func parseEventTimestamp(raw map[string]interface{}, streamID string) time.Time {
+	for _, key := range []string{"timestamp", "event_time", "published_at"} {
+		value, ok := raw[key]
+		if !ok || value == nil {
+			continue
+		}
+		text := fmt.Sprintf("%v", value)
+		if text == "" {
+			continue
+		}
+		if ts, err := time.Parse(time.RFC3339Nano, text); err == nil {
+			return ts.UTC()
+		}
+		if ts, err := time.Parse("2006-01-02T15:04:05.999999", text); err == nil {
+			return ts.UTC()
+		}
+		if unix, err := strconv.ParseFloat(text, 64); err == nil {
+			if unix > 10000000000 {
+				unix = unix / 1000
+			}
+			seconds := int64(unix)
+			nanos := int64((unix - float64(seconds)) * 1e9)
+			return time.Unix(seconds, nanos).UTC()
+		}
+	}
+
+	if parts := strings.SplitN(streamID, "-", 2); len(parts) > 0 {
+		if millis, err := strconv.ParseInt(parts[0], 10, 64); err == nil {
+			return time.UnixMilli(millis).UTC()
+		}
+	}
+
+	return time.Now().UTC()
 }
 
 func (c *ClickHouseConsumer) addTradeToBatch(trade parser.TradeEvent) {

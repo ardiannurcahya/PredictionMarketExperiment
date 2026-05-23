@@ -204,7 +204,7 @@ class FeatureComputer:
             logger.info("No checkpoint found, starting fresh")
 
     def _run(self) -> None:
-        last_btc_poll = time.time()
+        last_btc_poll = 0.0
         last_label_run = time.time()
 
         while self.running:

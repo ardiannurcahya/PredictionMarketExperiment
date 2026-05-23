@@ -165,7 +165,7 @@ class ClickHouseFeatureWriter:
                     oracle_delay_seconds UInt32,
                     label_generated_at DateTime64(3)
                 ) ENGINE = ReplacingMergeTree()
-                ORDER BY market_id
+                ORDER BY (market_id, timeframe)
             """)
             logger.info("Ensured labels table exists")
         except Exception as e:

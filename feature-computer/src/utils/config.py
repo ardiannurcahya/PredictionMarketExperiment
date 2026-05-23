@@ -64,11 +64,11 @@ class ClickHouseConfig:
 @dataclass
 class BTCConfig:
     enabled: bool = True
-    source: str = "binance"
-    symbol: str = "BTCUSDT"
+    source: str = "kraken"
+    symbol: str = "XBTUSD"
     interval: str = "1m"
     poll_interval_seconds: int = 60
-    base_url: str = "https://api.binance.com"
+    base_url: str = "https://api.kraken.com"
     fallback_url: str = "https://api.coinbase.com"
     chainlink_oracle: str = "0xF4030086522a5bEEa4988F8cA5B36dbC97BeE88c"
     btc_prices_table: str = "btc_prices"

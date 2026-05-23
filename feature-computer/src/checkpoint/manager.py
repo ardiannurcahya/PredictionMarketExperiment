@@ -21,6 +21,8 @@ logger = get_logger(__name__)
 
 
 class CheckpointManager:
+    SNAPSHOT_TTL_SECONDS = 3600
+
     def __init__(self, redis_client: redis_lib.Redis, stream_name: str = "market:feature_checkpoint"):
         self.redis = redis_client
         self.stream = stream_name
@@ -46,7 +48,7 @@ class CheckpointManager:
             self.redis.xadd(self.stream, {"data": payload}, maxlen=100)
 
             # Also store as plain key for fast restart
-            self.redis.setex(self._snapshot_key, 300, payload)  # 5 min TTL
+            self.redis.setex(self._snapshot_key, self.SNAPSHOT_TTL_SECONDS, payload)
 
             self._last_checkpoint = now
             checkpoint_last_timestamp.set(now.timestamp())

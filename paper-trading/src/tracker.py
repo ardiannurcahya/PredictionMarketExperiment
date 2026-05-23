@@ -3,7 +3,7 @@
 import json
 from datetime import datetime
 from typing import Optional, Any
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, field
 
 import structlog
 
@@ -14,7 +14,7 @@ logger = structlog.get_logger()
 class PositionTracker:
     """Track and persist positions"""
 
-    positions: dict[str, dict] = {}
+    positions: dict[str, dict] = field(default_factory=dict)
 
     def add_position(self, position_id: str, position_data: dict):
         """Add a position to tracking"""

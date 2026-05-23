@@ -44,10 +44,10 @@ class MidpriceCalculator:
         self.latest_orderbooks[key] = orderbook
         
         # Calculate midpoint
-        midpoint = (orderbook.best_bid + orderbook.best_ask) / 2.0
+        midpoint = round((orderbook.best_bid + orderbook.best_ask) / 2.0, 10)
         
         # Calculate spread
-        spread = orderbook.best_ask - orderbook.best_bid
+        spread = round(orderbook.best_ask - orderbook.best_bid, 10)
         
         # Calculate spread percentage
         spread_pct = (spread / midpoint * 100) if midpoint > 0 else 0.0
@@ -86,7 +86,7 @@ class MidpriceCalculator:
         key = (market_id, outcome)
         if key in self.latest_orderbooks:
             orderbook = self.latest_orderbooks[key]
-            return (orderbook.best_bid + orderbook.best_ask) / 2.0
+            return round((orderbook.best_bid + orderbook.best_ask) / 2.0, 10)
         return None
 
     def get_spread_volatility(self, market_id: str, outcome: str) -> Optional[float]:
@@ -94,7 +94,7 @@ class MidpriceCalculator:
         import numpy as np
         
         key = (market_id, outcome)
-        if key not in self.spread_history or len(self.spread_history[key]) < 2:
+        if key not in self.spread_history or not self.spread_history[key]:
             return None
         
         return float(np.std(self.spread_history[key]))

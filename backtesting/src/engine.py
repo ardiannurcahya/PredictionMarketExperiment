@@ -35,8 +35,10 @@ class BacktestTrade:
     entry_timestamp: str
     resolve_timestamp: str
     entry_price_raw: float
+    fill_price: float
     entry_price_effective: float
     stake: float
+    shares: float
     won: bool
     gross_pnl: float
     net_pnl: float
@@ -175,15 +177,16 @@ class BacktestEngine:
 
         actual_outcome = row["outcome"] if int(row["label"]) == 1 else ("DOWN" if row["outcome"] == "UP" else "UP")
         resolution = self.simulator.simulate_resolution(
-            position_price=float(fill["effective_price"]),
-            position_size=stake,
+            position_price=float(fill["fill_price"]),
+            position_size=float(fill["shares"]),
             outcome=row["outcome"],
             actual_outcome=actual_outcome,
+            cash_cost=float(fill["cash_cost"]),
         )
 
-        gross_pnl = float(resolution["pnl"])
-        total_cost = float(fill["total_cost"] * stake)
-        net_pnl = gross_pnl - total_cost
+        net_pnl = float(resolution["pnl"])
+        total_cost = float(fill["total_cost"])
+        gross_pnl = net_pnl + total_cost
         timestamp = pd.to_datetime(row["timestamp"])
         market_end = pd.to_datetime(row["market_end"])
 
@@ -195,8 +198,10 @@ class BacktestEngine:
             entry_timestamp=timestamp.isoformat(),
             resolve_timestamp=market_end.isoformat(),
             entry_price_raw=float(row.get("odds_level", 0.5)),
+            fill_price=float(fill["fill_price"]),
             entry_price_effective=float(fill["effective_price"]),
             stake=stake,
+            shares=float(fill["shares"]),
             won=bool(resolution["won"]),
             gross_pnl=gross_pnl,
             net_pnl=net_pnl,
@@ -212,7 +217,9 @@ class BacktestEngine:
     def _build_orderbook_snapshot(self, row: pd.Series) -> dict[str, float]:
         midpoint = float(np.clip(row.get("odds_level", 0.5), 0.001, 0.999))
         quoted_spread = abs(float(row.get("quoted_spread", 0.02)))
-        spread = quoted_spread if quoted_spread > 0 else 0.02
+        max_spread = max(self.simulator.config.spread_cost * 2, 0.01)
+        spread = quoted_spread if np.isfinite(quoted_spread) and quoted_spread > 0 else max_spread
+        spread = float(np.clip(spread, 0.001, max_spread))
 
         best_bid = max(0.001, midpoint - spread / 2)
         best_ask = min(0.999, midpoint + spread / 2)

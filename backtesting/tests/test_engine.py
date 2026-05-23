@@ -53,3 +53,24 @@ def test_backtest_engine_skips_low_confidence_signals():
 
     assert report["trades"] == []
     assert report["final_equity"] == 1000.0
+
+
+def test_backtest_costs_are_dollar_amounts_and_not_double_counted():
+    engine = BacktestEngine(
+        config=BacktestConfig(
+            initial_capital=1000.0,
+            position_size_fraction=0.1,
+            max_position_per_market=0.1,
+            confidence_threshold=0.6,
+            min_confidence=0.1,
+        ),
+        simulation=SimulationConfig(trading_fee=0.02, slippage_base=0.0, slippage_factor=0.0),
+    )
+
+    report = engine.run(_dataset().iloc[[0]], pd.Series([0.8]), "5m")
+    trade = report["trades"][0]
+
+    assert trade["stake"] == 100.0
+    assert 0.0 < trade["total_cost"] < trade["stake"]
+    assert trade["entry_price_effective"] < 1.0
+    assert report["final_equity"] > 1000.0

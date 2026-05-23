@@ -50,7 +50,7 @@ class LabelGenerator:
 
     def _fetch_newly_resolved(self) -> list[dict]:
         """Fetch market resolutions that need labels."""
-        query = """
+        query = f"""
         SELECT
             market_id,
             winner,
@@ -58,7 +58,17 @@ class LabelGenerator:
             resolved_at
         FROM market_resolutions
         WHERE resolved_at IS NOT NULL
-          AND market_id NOT IN (SELECT market_id FROM labels)
+          AND (
+              market_id,
+              if(
+                  match(lower(series_slug), '(\\\\d+)m'),
+                  concat(extract(lower(series_slug), '(\\\\d+)m'), 'm'),
+                  '5m'
+              )
+          ) NOT IN (
+              SELECT market_id, toString(timeframe)
+              FROM {self.config.labels_table}
+          )
         ORDER BY resolved_at DESC
         LIMIT 50
         """

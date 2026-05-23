@@ -26,11 +26,11 @@ clickhouse:
 # BTC feed configuration
 btc:
   enabled: true
-  source: "${BTC_SOURCE:-binance}"
-  symbol: "BTCUSDT"
+  source: "${BTC_SOURCE:-kraken}"
+  symbol: "XBTUSD"
   interval: "1m"
   poll_interval_seconds: 60
-  base_url: "https://api.binance.com"
+  base_url: "https://api.kraken.com"
   fallback_url: "https://api.coinbase.com"
   # Chainlink oracle address on Polygon for cross-validation
   chainlink_oracle: "0xF4030086522a5bEEa4988F8cA5B36dbC97BeE88c"

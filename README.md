@@ -183,7 +183,7 @@ polymarket-trading/
 - metrics JSON
 - trades CSV
 - equity curve CSV
-- Backtest entries use spread, slippage, and trading fee simulation before market-resolution settlement
+- Backtest entries treat position size as a dollar budget, convert it to shares at the simulated fill price, and settle shares at market resolution. Spread, slippage, and fees are reported as dollar costs and are not subtracted a second time from PnL.
 
 ## ClickHouse Tables (Phase 1-5)
 
@@ -212,6 +212,15 @@ Before live trading, the system must pass 30-day paper trading validation:
 **Done (Phase 0-9 baseline):** Data pipeline end-to-end - market data -> Redis streams -> features + labels -> ClickHouse -> datasets -> models -> inference -> backtesting.
 
 **Live now:** `btc_5m_v1.joblib` and `btc_15m_v1.joblib` are both trained and loaded by the inference service.
+
+**Validation guardrail:** current models are baseline artifacts only. The available labeled data is still below the threshold needed for a meaningful trading decision, so use the current backtest only to validate workflow mechanics, not strategy profitability.
+
+**Workflow fixes applied after audit:**
+- Backtesting uses consistent dollar/share accounting and no longer double-counts costs.
+- Candle Engine uses producer event timestamps when available and publishes completed candles to downstream consumers.
+- Labels are keyed/deduplicated by `(market_id, timeframe)` so 5m and 15m labels do not replace each other.
+- Feature checkpoint snapshot TTL is 60 minutes instead of 5 minutes.
+- Paper trading position tracker uses per-instance state.
 
 **Important implementation note:** `15m` historical training currently uses a raw-history dataset fallback in `dataset-builder` when `features_eav` has not yet accumulated overlapping resolved-market snapshots. Realtime `15m` features are now flowing through `market:candles` into `features_eav` after the candle-stream publishing fix.
 

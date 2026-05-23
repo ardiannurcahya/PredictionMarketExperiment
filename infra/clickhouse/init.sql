@@ -42,6 +42,22 @@ CREATE TABLE IF NOT EXISTS polymarket.market_resolutions (
 ) ENGINE = MergeTree()
 ORDER BY (resolved_at, market_id);
 
+-- Resolved binary labels, keyed by market and timeframe so 5m/15m labels do not replace each other.
+CREATE TABLE IF NOT EXISTS polymarket.labels (
+    market_id String,
+    timeframe Enum8('5m' = 1, '15m' = 2),
+    market_start DateTime64(0),
+    market_end DateTime64(0),
+    btc_price_open Float64,
+    btc_price_close Float64,
+    btc_price_source String,
+    label UInt8,
+    resolution_confirmed_at DateTime64(3),
+    oracle_delay_seconds UInt32,
+    label_generated_at DateTime64(3)
+) ENGINE = ReplacingMergeTree()
+ORDER BY (market_id, timeframe);
+
 -- Polymarket candles table
 CREATE TABLE IF NOT EXISTS polymarket.polymarket_candles (
     timestamp DateTime64(3),

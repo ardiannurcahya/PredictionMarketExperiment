@@ -1,10 +1,9 @@
 """Main candle aggregator service."""
 
-import json
 import signal
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 import redis
@@ -152,7 +151,7 @@ class CandleAggregator:
                 # Process messages
                 for stream_name, stream_messages in messages:
                     for message_id, message_data in stream_messages:
-                        self._process_message(stream_name, message_data)
+                        self._process_message(stream_name, message_data, message_id)
                         # Acknowledge message
                         self.redis_client.xack(
                             stream_name,
@@ -191,13 +190,13 @@ class CandleAggregator:
                 self.metrics["errors"] += 1
                 time.sleep(1)
 
-    def _process_message(self, stream_name: str, message_data: dict) -> None:
+    def _process_message(self, stream_name: str, message_data: dict, message_id: str | None = None) -> None:
         """Process a single message from Redis stream."""
         try:
             if stream_name == self.config.redis.streams["trades"]:
-                self._process_trade(message_data)
+                self._process_trade(message_data, message_id)
             elif stream_name == self.config.redis.streams["orderbook"]:
-                self._process_orderbook(message_data)
+                self._process_orderbook(message_data, message_id)
         except Exception as e:
             logger.error(
                 "Failed to process message",
@@ -207,7 +206,7 @@ class CandleAggregator:
             )
             self.metrics["errors"] += 1
 
-    def _process_trade(self, data: dict) -> None:
+    def _process_trade(self, data: dict, message_id: str | None = None) -> None:
         """Process a trade event."""
         trade = TradeEvent(
             market_id=str(data.get("market_id", "")),
@@ -216,7 +215,7 @@ class CandleAggregator:
             size=safe_float(data.get("size")),
             side=str(data.get("side", "")),
             trade_id=str(data.get("trade_id", "")),
-            timestamp=datetime.utcnow(),
+            timestamp=self._event_timestamp(data, message_id),
         )
         
         # Update OHLCV generator
@@ -234,13 +233,9 @@ class CandleAggregator:
             self.clickhouse_writer.write_candles(completed_candles)
             self.metrics["candles_generated"] += len(completed_candles)
 
-        self._publish_candles(
-            self.ohlcv_generator.get_market_candles(trade.market_id, trade.outcome)
-        )
-        
         self.metrics["trades_processed"] += 1
 
-    def _process_orderbook(self, data: dict) -> None:
+    def _process_orderbook(self, data: dict, message_id: str | None = None) -> None:
         """Process an orderbook event."""
         orderbook = OrderbookEvent(
             market_id=str(data.get("market_id", "")),
@@ -251,7 +246,7 @@ class CandleAggregator:
             ask_size=safe_float(data.get("ask_size")),
             midpoint=safe_float(data.get("midpoint")),
             spread=safe_float(data.get("spread")),
-            timestamp=datetime.utcnow(),
+            timestamp=self._event_timestamp(data, message_id),
         )
         
         # Update OHLCV generator
@@ -269,11 +264,37 @@ class CandleAggregator:
             self.clickhouse_writer.write_candles(completed_candles)
             self.metrics["candles_generated"] += len(completed_candles)
 
-        self._publish_candles(
-            self.ohlcv_generator.get_market_candles(orderbook.market_id, orderbook.outcome)
-        )
-        
         self.metrics["orderbooks_processed"] += 1
+
+    @staticmethod
+    def _event_timestamp(data: dict, message_id: str | None = None) -> datetime:
+        """Use producer event time, falling back to Redis stream ID time."""
+        for key in ("timestamp", "event_time", "published_at"):
+            raw = data.get(key)
+            if raw in (None, ""):
+                continue
+            try:
+                if isinstance(raw, (int, float)):
+                    value = float(raw)
+                    if value > 10_000_000_000:
+                        value /= 1000.0
+                    return datetime.utcfromtimestamp(value)
+                text = str(raw).replace("Z", "+00:00")
+                parsed = datetime.fromisoformat(text)
+                if parsed.tzinfo is not None:
+                    parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+                return parsed
+            except (TypeError, ValueError, OSError):
+                continue
+
+        if message_id:
+            try:
+                millis = int(str(message_id).split("-", 1)[0])
+                return datetime.utcfromtimestamp(millis / 1000.0)
+            except (TypeError, ValueError, OSError):
+                pass
+
+        return datetime.utcnow()
 
     def _check_stale_candles(self) -> list:
         """Check for and complete stale candles."""
@@ -303,6 +324,7 @@ class CandleAggregator:
                         "close_odds": str(candle.close_odds),
                         "volume_shares": str(candle.volume_shares),
                         "midpoint": str(candle.midpoint),
+                        "is_complete": str(getattr(candle, "is_complete", True)).lower(),
                     },
                     maxlen=10000,
                 )
