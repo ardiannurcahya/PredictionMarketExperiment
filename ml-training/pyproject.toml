@@ -19,7 +19,7 @@ optuna = "^3.5.0"
 clickhouse-connect = "^0.7.0"
 pyyaml = "^6.0.1"
 python-dotenv = "^1.0.0"
-structlog = "^24.1.0"
+structlog = ">=24.1,<26.0"
 matplotlib = "^3.8.0"
 seaborn = "^0.13.0"
 
