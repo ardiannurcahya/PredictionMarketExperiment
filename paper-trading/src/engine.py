@@ -1,4 +1,4 @@
-"""Paper trading engine"""
+"""Paper trading engine with multi-configuration fee and slippage modeling"""
 
 import time
 from datetime import datetime
@@ -11,13 +11,23 @@ logger = structlog.get_logger()
 
 
 @dataclass
+class PaperSimulationConfig:
+    spread_cost: float = 0.002
+    slippage_base: float = 0.0005
+    slippage_factor: float = 0.05
+    trading_fee: float = 0.0
+
+
+@dataclass
 class PaperPosition:
     id: str
     market_id: str
     outcome: str
     side: str
-    entry_price: float
-    size: float
+    entry_price_raw: float
+    fill_price: float
+    shares: float
+    size: float  # stake cost
     entry_time: datetime
     exit_price: Optional[float] = None
     exit_time: Optional[datetime] = None
@@ -28,18 +38,28 @@ class PaperPosition:
 class PaperTradingEngine:
     def __init__(
         self,
-        initial_capital: float = 10000.0,
-        position_size: float = 0.02,
-        confidence_threshold: float = 0.6,
+        name: str,
+        initial_capital: float = 100.0,
+        position_size: float = 0.005,
+        confidence_threshold: float = 0.60,
+        sim_config: Optional[PaperSimulationConfig] = None
     ):
+        self.name = name
         self.initial_capital = initial_capital
         self.capital = initial_capital
         self.position_size = position_size
         self.confidence_threshold = confidence_threshold
+        self.sim_config = sim_config or PaperSimulationConfig()
 
         self.positions: dict[str, PaperPosition] = {}
         self.closed_positions: list[PaperPosition] = []
         self.trade_history: list[dict] = []
+        self.equity_curve: list[dict] = [
+            {
+                "timestamp": datetime.utcnow().isoformat(),
+                "capital": self.capital
+            }
+        ]
 
     def process_signal(
         self,
@@ -47,19 +67,20 @@ class PaperTradingEngine:
         probability_up: float,
         confidence: float,
         current_price: float,
+        orderbook: Optional[dict] = None
     ) -> Optional[PaperPosition]:
-        """Process a trading signal"""
+        """Process an incoming signal and determine if a position should be opened"""
         if confidence < 0.5:
-            logger.info("Low confidence, skipping", confidence=confidence)
+            logger.info("Low model confidence, skipping", name=self.name, confidence=confidence)
             return None
 
-        if probability_up > self.confidence_threshold:
-            return self._open_position(market_id, "UP", "BUY", current_price)
-        elif probability_up < (1 - self.confidence_threshold):
-            return self._open_position(market_id, "DOWN", "BUY", current_price)
-        else:
-            logger.info("No clear signal", probability_up=probability_up)
-            return None
+        # Determine signal based on probability of the outcome
+        if probability_up >= self.confidence_threshold:
+            return self._open_position(market_id, "UP", "BUY", current_price, orderbook)
+        elif probability_up <= (1.0 - self.confidence_threshold):
+            return self._open_position(market_id, "DOWN", "BUY", current_price, orderbook)
+        
+        return None
 
     def _open_position(
         self,
@@ -67,20 +88,51 @@ class PaperTradingEngine:
         outcome: str,
         side: str,
         price: float,
+        orderbook: Optional[dict] = None
     ) -> Optional[PaperPosition]:
-        """Open a new paper position"""
+        """Open a new paper position with fee and slippage simulation"""
         position_id = f"{market_id}_{outcome}_{int(time.time())}"
 
-        if position_id in self.positions:
+        # Prevent duplicate positions for the same market outcome in this engine
+        if any(p.market_id == market_id and p.outcome == outcome for p in self.positions.values()):
             return None
 
+        # Calculate trade size (stake)
         trade_size = self.capital * self.position_size
+        
+        # Risk limits (max position sizing limits)
         if trade_size > self.capital * 0.05:
             trade_size = self.capital * 0.05
 
         total_exposure = sum(p.size for p in self.positions.values())
         if total_exposure + trade_size > self.capital * 0.20:
-            logger.warning("Max exposure reached")
+            logger.warning("Max exposure reached", name=self.name)
+            return None
+
+        # Resolve orderbook metrics
+        ob = orderbook or {}
+        
+        # Simulate fill price with slippage and spread matching the backtest
+        if outcome == "UP":
+            best_ask = float(ob.get("best_ask", price))
+            depth = float(ob.get("ask_size", 1000.0))
+            impact = trade_size / depth if depth > 0 else 0.0
+            slippage = self.sim_config.slippage_base + impact * self.sim_config.slippage_factor
+            fill_price = min(max(best_ask + slippage, 0.001), 0.999)
+        else:
+            best_bid = float(ob.get("best_bid", price))
+            depth = float(ob.get("bid_size", 1000.0))
+            impact = trade_size / depth if depth > 0 else 0.0
+            slippage = self.sim_config.slippage_base + impact * self.sim_config.slippage_factor
+            fill_price = min(max(best_bid + slippage, 0.001), 0.999)
+
+        # Apply trading fee
+        fee_dollars = trade_size * self.sim_config.trading_fee
+        cash_for_shares = max(trade_size - fee_dollars, 0.0)
+        shares = cash_for_shares / fill_price if fill_price > 0 else 0.0
+
+        if shares <= 0:
+            logger.warning("Calculated shares are zero, skipping order", name=self.name)
             return None
 
         position = PaperPosition(
@@ -88,13 +140,15 @@ class PaperTradingEngine:
             market_id=market_id,
             outcome=outcome,
             side=side,
-            entry_price=price,
+            entry_price_raw=price,
+            fill_price=fill_price,
+            shares=shares,
             size=trade_size,
-            entry_time=datetime.utcnow(),
+            entry_time=datetime.utcnow()
         )
 
         self.positions[position_id] = position
-        logger.info("Opened position", id=position_id, outcome=outcome, price=price)
+        logger.info("Opened position", name=self.name, id=position_id, outcome=outcome, fill_price=fill_price, shares=shares)
 
         return position
 
@@ -102,9 +156,9 @@ class PaperTradingEngine:
         self,
         position_id: str,
         exit_price: float,
-        resolved_outcome: Optional[str] = None,
+        resolved_outcome: Optional[str] = None
     ) -> Optional[PaperPosition]:
-        """Close a paper position"""
+        """Close a paper position and settle PnL"""
         if position_id not in self.positions:
             return None
 
@@ -113,48 +167,67 @@ class PaperTradingEngine:
         position.exit_time = datetime.utcnow()
         position.status = "CLOSED"
 
+        # Determine payout based on outcome resolution
         if resolved_outcome:
             if position.outcome == resolved_outcome:
-                position.pnl = position.size * (1 - position.entry_price)
+                # YES contract resolves to $1.00 per share
+                resolved_value = position.shares * 1.0
+                position.pnl = resolved_value - position.size
             else:
-                position.pnl = -position.size * position.entry_price
+                # NO contract resolves to $0.00
+                position.pnl = -position.size
         else:
+            # Manual resolution based on pricing diff (less typical for prediction markets)
             if position.outcome == "UP":
-                position.pnl = (exit_price - position.entry_price) * position.size
+                position.pnl = (exit_price - position.fill_price) * position.shares
             else:
-                position.pnl = (position.entry_price - exit_price) * position.size
+                position.pnl = (position.fill_price - exit_price) * position.shares
 
+        # Update capital
         self.capital += position.pnl
+
+        # Log to equity curve
+        self.equity_curve.append({
+            "timestamp": position.exit_time.isoformat(),
+            "capital": self.capital
+        })
 
         self.closed_positions.append(position)
         del self.positions[position_id]
 
-        self.trade_history.append({
+        trade_record = {
             "id": position.id,
             "market_id": position.market_id,
             "outcome": position.outcome,
-            "entry_price": position.entry_price,
+            "entry_price_raw": position.entry_price_raw,
+            "fill_price": position.fill_price,
             "exit_price": position.exit_price,
+            "size": position.size,
+            "shares": position.shares,
             "pnl": position.pnl,
+            "won": position.pnl > 0,
             "timestamp": position.exit_time.isoformat(),
-        })
+        }
+        self.trade_history.append(trade_record)
 
-        logger.info("Closed position", id=position_id, pnl=position.pnl)
+        logger.info("Closed position", name=self.name, id=position_id, pnl=position.pnl, capital=self.capital)
 
         return position
 
     def get_metrics(self) -> dict[str, Any]:
-        """Get current trading metrics"""
+        """Retrieve metrics for this trading engine"""
         total_trades = len(self.closed_positions)
         winning_trades = len([p for p in self.closed_positions if p.pnl > 0])
 
         return {
+            "name": self.name,
             "capital": self.capital,
             "initial_capital": self.initial_capital,
             "open_positions": len(self.positions),
             "total_trades": total_trades,
             "winning_trades": winning_trades,
-            "win_rate": winning_trades / total_trades if total_trades > 0 else 0,
+            "win_rate": winning_trades / total_trades if total_trades > 0 else 0.0,
             "total_pnl": self.capital - self.initial_capital,
-            "return_pct": (self.capital - self.initial_capital) / self.initial_capital * 100,
+            "return_pct": ((self.capital - self.initial_capital) / self.initial_capital) * 100,
+            "equity_curve": self.equity_curve
         }

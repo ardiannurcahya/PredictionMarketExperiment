@@ -1,271 +1,161 @@
-# Polymarket ML Trading System
+# Polymarket AI Trading Experiment (BTC Prediction Markets)
 
-Autonomous machine learning trading system for Polymarket BTC prediction markets.
+[![Python Version](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/)
+[![Go Version](https://img.shields.io/badge/go-1.21+-blue.svg)](https://golang.org/)
+[![Database](https://img.shields.io/badge/database-clickhouse-red.svg)](https://clickhouse.com/)
+[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-## Overview
+An autonomous, machine-learning-driven trading system designed for Polymarket's binary prediction markets, specifically targeting Bitcoin (BTC) direction intervals. This repository contains the complete streaming data pipeline, feature computers, ML models, and trading simulator.
 
-This system collects real-time data from Polymarket prediction markets, builds ML-ready datasets, trains predictive models, and executes trades automatically.
+> [!WARNING]
+> **CRITICAL DISCLAIMER: DO NOT TRADE WITH REAL CAPITAL IMMEDIATELY.**
+> * **Run Live Paper Trading First:** You must run the system in live paper trading mode for at least 1–2 weeks to validate performance under dynamic orderbook pricing, network delays (1-3 seconds), and transaction execution limits. Backtest metrics are subject to stale pricing biases.
+> * **Dataset Extension Recommendation:** It is highly recommended to expand the historical training dataset to **at least 30 days** of continuous data. This ensures the model learns features across diverse market regimes (trending, sideways, high-volatility) rather than overfitting to short-term data windows.
+> * **Liquidity & Capital Risk:** Polymarket 5-minute contract books are extremely thin. Live trading involves extreme risk of complete capital loss due to slippage and size scaling limits. Refer to [Slippage & Scale Constraints](#slippage--scale-constraints) before executing any live orders.
 
-### Supported Markets
+---
 
-- BTC 5-minute prediction market (UP/DOWN)
-- BTC 15-minute prediction market (UP/DOWN)
+## 🚀 Key Features
 
-## Architecture (Actual)
+* **High-Frequency Data Collector:** Written in Go to stream live orderbooks, trades, and candles from Polymarket's CLOB API and Gamma API into Redis.
+* **Vectorized Streaming Feature Computer:** Real-time computation of 27 technical, orderbook, and market microstructure features (e.g., Kyle's Lambda price impact, relative spread, orderbook imbalances).
+* **ClickHouse Time-Series Warehouse:** Robust local storage for raw market ticks, EAV-formatted feature histories, and trade resolution records.
+* **XGBoost ML Pipeline:** Adaptive walk-forward validation and training configurations built to classify YES/NO contract win probabilities.
+* **Event-Driven Backtest Engine:** Accurate simulation of trades, payouts, commission fees, bid-ask spreads, and orderbook-depth-based slippage.
+
+---
+
+## 🛠️ Repository Architecture
 
 ```
-Polymarket APIs (Gamma, Data, CLOB)
-        │
-        ├── CLOB API ──► Collector (Go) ──► Redis stream `market:orderbook`
-        │                                              │
-        │                              ┌───────────────┼──────────────┐
-        │                              ▼               ▼              ▼
-        │                         ClickHouse      Candle Engine   Feature Computer
-        │                         (orderbook)     (Python)        (Python)
-        │                              │              │              │
-        │                              │              ▼              │
-        │                              │         ClickHouse          │
-        │                              │         (candles)           │
-        │                              │                             │
-        │                              │              ┌──────────────┘
-        │                              │              ▼
-        │                              │    Feature Computer consumes
-        │                              │    trades + orderbook + candles
-        │                              │    → 27 features per market per event
-        │                              │    → Redis Hash cache (online inference)
-        │                              │    → ClickHouse features_eav (ML training)
-        │                              │    → BTC prices (CoinGecko) + labels
-        │                              │
-        └── Data API ──► Trade Fetcher (Python) ──► Redis stream `market:trades`
-                                                              │
-                                                              ▼
-                                                         ClickHouse
-                                                         (trades)
+                       Polymarket APIs (Gamma, CLOB)
+                                     │
+         ┌───────────────────────────┴───────────────────────────┐
+         ▼                                                       ▼
+   Collector (Go)                                       Trade Fetcher (Python)
+         │                                                       │
+  [Redis Streams]                                         [Redis Streams]
+         │                                                       │
+         ├───► ClickHouse Storage (Raw Orderbooks & Ticks) ◄─────┤
+         ├───► Candle Engine (Python) ──► ClickHouse Candles      │
+         └───► Feature Computer (Python) ────────────────────────┘
+                     │
+                     ├───► ClickHouse EAV Feature Store (ML Training)
+                     └───► Redis Hash Cache (Real-time Live Inference)
 ```
 
-Redis is the central message bus. All real-time data flows through Redis streams; downstream consumers read and write to ClickHouse. There are 4 named streams: `market:trades`, `market:orderbook`, `market:features`, `market:predictions`.
+---
 
-## Tech Stack
+## 📦 Project Directory Layout
 
-| Component | Technology |
-|-----------|------------|
-| Collector | Go |
-| Feature Engineering | Python |
-| ML Training | Python + XGBoost |
-| Streaming | Redis |
-| Storage | ClickHouse |
-| API | FastAPI |
-| Monitoring | Prometheus + Grafana |
-| Deployment | Docker Compose |
-| Experiment Tracking | MLflow |
+```
+.
+├── backtesting/          # Event-driven trading simulator and backtest scripts
+├── collector-go/         # Go-based real-time orderbook and trades collector
+├── dataset-builder/      # Tooling to align features with market resolution labels
+├── docs/                 # Detailed system documentation and backtest reports
+│   ├── REPORT_BACKTEST.md       # Full walk-forward validation & simulator report
+│   ├── README_OLD.md            # Archived technical configuration guide
+│   ├── implementation_plan.md   # System architecture and deployment specifications
+│   └── run_and_reset_fect_data.md # Operations manual for clickhouse data resets
+├── feature-computer/     # Multi-timeframe streaming feature calculations
+├── ml-training/          # ML model trainer and validator (XGBoost)
+└── docker-compose.yml    # Database, Redis, and infrastructure orchestration
+```
 
-## Quick Start
+---
 
-### Prerequisites
+## ⚡ Quick Start
 
-- Docker & Docker Compose
-- Go 1.21+
-- Python 3.12+
+### 1. Prerequisites
+Ensure you have the following installed on your machine:
+* [Docker & Docker Compose](https://www.docker.com/)
+* [Go 1.21+](https://go.dev/)
+* [Python 3.12+](https://www.python.org/)
 
-### 1. Clone Repository
-
+### 2. Infrastructure Setup
+Clone the repository and start the background database and cache services:
 ```bash
+# Clone the repository
 git clone https://github.com/ardiannurcahya/polymarket-ai-trading-experiment.git
-cd polymarket-trading
-```
+cd polymarket-ai-trading-experiment
 
-### 2. Setup Environment
-
-```bash
+# Setup environment variables
 cp .env.example .env
-# Edit .env with your credentials
-```
+# Edit .env to add your Polymarket credentials (optional for backtesting)
 
-### 3. Start Infrastructure
-
-```bash
+# Run ClickHouse, Redis, Grafana, and Prometheus containers
 docker compose up -d
 ```
 
-### 4. Verify Services
-
+### 3. Build & Import Backtesting Data
+To rebuild datasets or run historical backtests, import raw orderbook and trade dumps into ClickHouse:
 ```bash
-docker compose ps
+# Execute the import utility script
+.\scripts\import_clickhouse.bat
 ```
 
-Services available at:
-- Redis: localhost:6379
-- ClickHouse: localhost:8123 (HTTP), localhost:9000 (native)
-- Grafana: localhost:3000 (admin/admin)
-- Prometheus: localhost:9090
-- MLflow: localhost:5000
-- Collector metrics: localhost:9100
-- Candle Engine metrics: localhost:9101
-- Feature Computer metrics: localhost:9105
-- Inference Service: localhost:9102
-
-## Project Structure
-
-```
-polymarket-trading/
-├── collector-go/          # Data collection service (Go)
-├── candle-engine/         # Candle aggregation service (Python)
-├── feature-computer/      # Streaming feature engineering (Python)
-├── feature-engine/        # Polymarket-specific features (Python)
-├── dataset-builder/       # ML dataset creation
-├── ml-training/           # Model training pipeline
-├── inference-service/     # Real-time prediction API (FastAPI)
-├── execution-engine/      # Live trading execution (empty)
-├── backtesting/           # Historical simulation
-├── paper-trading/         # Paper trading engine
-├── monitoring/            # Prometheus & Grafana configs
-├── infra/                 # Infrastructure configs (ClickHouse, Redis)
-├── scripts/               # Utility scripts
-├── docker-compose.yml     # Local dev Docker services
-├── docker-compose-fetch.yml # VPS deploy (GHCR images)
-├── CLAUDE.md              # Claude Code guidance
-└── implementation_plan.md # Detailed implementation plan
-```
-
-## Development Phases
-
-| Phase | Description | Status |
-|-------|-------------|--------|
-| 0 | Environment Setup | ✅ Done |
-| 1 | Repository Foundation | ✅ Done |
-| 2 | WebSocket Collector | ✅ Done |
-| 3 | Storage Layer | ✅ Done |
-| 4 | Candle Aggregation | ✅ Done |
-| 5 | Feature Engineering | ✅ Done |
-| 6 | Inference Service (wire to Redis) | ✅ Done |
-| 7 | Dataset Builder | ✅ Done |
-| 8 | ML Training Pipeline | ✅ Baseline 5m + 15m models live |
-| 9 | Backtesting Engine | ✅ Baseline runnable |
-| 10 | Paper Trading (30 days) | ⏳ Pending |
-| 11 | Execution Engine | ⏳ Pending |
-| 12 | Risk Management | ⏳ Pending |
-| 13 | Monitoring Stack | ✅ Done |
-| 14 | Production Deployment | 🔧 Partial (CI/CD + VPS deploy exists) |
-
-### Phase 6 Deliverables
-- Inference Service — real-time predictions from Redis feature cache
-- `_get_latest_features()` — reads 27 features via `HGETALL` in one Redis call
-- `Predictor` — feature vector assembly, XGBoost inference, confidence scoring
-- Redis stream publishing — predictions written to `market:predictions` (maxlen=10000)
-- Prometheus metrics — `inference_predictions_total`, `inference_prediction_latency_seconds`, cache hit/fill ratios
-- FastAPI endpoints — `/health` (Redis+model status), `/predict` (UP/DOWN outcome), `/models`, `/metrics`, `/features/{id}`
-- Dockerfile + docker-compose integration (port 9102)
-- 36 unit tests (predictor, model manager, API)
-
-### Phase 5 Deliverables
-- Feature Computer — streaming feature engineering with 27 features (4 groups: odds, microstructure, btc, cross_market)
-- O(1) running statistics (EMA, Welford) for incremental computation
-- BTC price feed via CoinGecko (Binance geo-blocked in Indonesia), Coinbase fallback
-- Label generator using BTC prices + market_resolutions for binary UP/DOWN targets
-- Redis Hash cache for low-latency inference (1 Redis call per prediction)
-- ClickHouse EAV storage (features_eav, btc_prices, labels)
-- State checkpointing for crash recovery (<30s data loss)
-- Prometheus metrics on port 9105
-- 36 unit tests + comprehensive E2E validation pipeline (79 checks)
-
-### Phase 8 Baseline (Live Now)
-- `ml-training/main.py status` shows dataset row counts and adaptive validation sizes for `5m` and `15m`
-- `ml-training/main.py validate --auto-validate` runs walk-forward validation sized to the current dataset
-- `ml-training/main.py train` trains one timeframe and writes model metadata + feature importance CSV
-- `ml-training/main.py train-all` trains both `5m` and `15m` in one command
-- Inference service currently loads both baseline models: `5m` and `15m`
-- `15m` training uses dataset-builder raw-history backfill when `features_eav` history does not yet overlap resolved labels
-
-### Phase 9 Baseline (Live Now)
-- `backtesting/main.py status` checks dataset and model readiness for `5m` and `15m`
-- `backtesting/main.py backtest` runs one timeframe backtest from model + dataset artifacts
-- `backtesting/main.py backtest-all` runs both timeframes and exports:
-- metrics JSON
-- trades CSV
-- equity curve CSV
-- Backtest entries treat position size as a dollar budget, convert it to shares at the simulated fill price, and settle shares at market resolution. Spread, slippage, and fees are reported as dollar costs and are not subtracted a second time from PnL.
-
-## ClickHouse Tables (Phase 1-5)
-
-| Table | Purpose | Status |
-|-------|---------|--------|
-| polymarket_trades | Raw trade data | ✅ Flowing |
-| polymarket_orderbook | Raw orderbook snapshots | ✅ Flowing |
-| polymarket_candles | OHLCV candles (5m/15m) | ✅ Flowing |
-| features_eav | 27 features in EAV format | ✅ Flowing (5m live, 15m live after candle-stream fix) |
-| btc_prices | BTC/USD price per minute | ✅ Flowing (CoinGecko, started 2026-05-18) |
-| labels | Binary UP/DOWN labels per resolved market | ✅ Flowing (3 labels, accumulating) |
-| market_resolutions | Settled market results | ✅ Flowing |
-
-## Paper Trading Validation
-
-Before live trading, the system must pass 30-day paper trading validation:
-
-- Win rate > 55%
-- Profit factor > 1.5
-- Max drawdown < 15%
-- Sharpe ratio > 1.0
-- Total trades > 100
-
-## Current Status & Next Steps
-
-**Done (Phase 0-9 baseline):** Data pipeline end-to-end - market data -> Redis streams -> features + labels -> ClickHouse -> datasets -> models -> inference -> backtesting.
-
-**Live now:** `btc_5m_v1.joblib` and `btc_15m_v1.joblib` are both trained and loaded by the inference service.
-
-**Validation guardrail:** current models are baseline artifacts only. The available labeled data is still below the threshold needed for a meaningful trading decision, so use the current backtest only to validate workflow mechanics, not strategy profitability.
-
-**Workflow fixes applied after audit:**
-- Backtesting uses consistent dollar/share accounting and no longer double-counts costs.
-- Candle Engine uses producer event timestamps when available and publishes completed candles to downstream consumers.
-- Labels are keyed/deduplicated by `(market_id, timeframe)` so 5m and 15m labels do not replace each other.
-- Feature checkpoint snapshot TTL is 60 minutes instead of 5 minutes.
-- Paper trading position tracker uses per-instance state.
-
-**Important implementation note:** `15m` historical training currently uses a raw-history dataset fallback in `dataset-builder` when `features_eav` has not yet accumulated overlapping resolved-market snapshots. Realtime `15m` features are now flowing through `market:candles` into `features_eav` after the candle-stream publishing fix.
-
-**Phase 8 commands:**
-
+### 4. Train Model
+Run the model training utility to train XGBoost on the local dataset:
 ```bash
 cd ml-training
-
-# Inspect current dataset readiness
-python main.py status --dataset-dir ../dataset-builder/data/datasets
-
-# Adaptive walk-forward validation on current live data
-python main.py validate --timeframe 5m --input-file ../dataset-builder/data/datasets/5m/training/training_5m.parquet --auto-validate
-python main.py validate --timeframe 15m --input-file ../dataset-builder/data/datasets/15m/training/training_15m.parquet --auto-validate
-
-# Train both baseline models and write metadata / feature importance artifacts
-python main.py train-all --dataset-dir ../dataset-builder/data/datasets --output-dir ../models --min-rows 20 --auto-validate
+pip install -r requirements.txt
+python main.py train-all --validate --auto-validate --output-dir ../models
 ```
 
-**Phase 9 commands:**
-
+### 5. Run Simulator Backtests
+Run comprehensive experiments across multiple fee and capital constraints:
 ```bash
-cd backtesting
-
-# Inspect model/dataset readiness
-python main.py status --dataset-dir ../dataset-builder/data/datasets --models-dir ../models
-
-# Run one timeframe backtest
-python main.py backtest --timeframe 5m --dataset-dir ../dataset-builder/data/datasets --models-dir ../models --output-dir ../backtesting-output
-
-# Run both baseline backtests
-python main.py backtest-all --dataset-dir ../dataset-builder/data/datasets --models-dir ../models --output-dir ../backtesting-output
+cd ../backtesting
+pip install -r requirements.txt
+python main.py backtest --timeframe 5m --initial-capital 100.0 --confidence-threshold 0.7
 ```
 
-**Next immediate task:** Accumulate more overlapping resolved labels and realtime `15m` feature history, then retrain with larger sample sizes and add proper walk-forward folds.
+---
 
-**Data collection started:** 2026-05-18. First model trainable after ~2026-06-17.
+## 📈 Backtest Results Overview
 
-## CI/CD & Security
+Our walk-forward out-of-sample (OOS) testing on 5-minute Bitcoin markets reveals a strong baseline predictive edge:
+* **Model OOS ROC AUC:** `0.7241`
+* **Model OOS Accuracy:** `64.53%`
+* **Financial Win Rate (70% Confidence Threshold):** `79.59%`
 
-- Dependabot configured for all ecosystems (Python, Go, Docker, GitHub Actions)
-- Dependabot PRs skip Docker builds to save CI tokens
-- Vulnerable dependencies updated (Go 1.26.3, fastapi 0.136.1, python-dotenv 1.2.2, requests 2.33.0)
-- `.gitignore` covers local artifacts (datasets, models, backtesting output)
+### Multi-Configuration PnL Profile
+Starting from a realistic initial capital of \$100.00:
 
-## License
+| ID | Configuration Name | Trades | Win Rate | Final Equity | Return | Max Drawdown | Sharpe | Profit Factor |
+|:--:|:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| 1 | Low Fees (Polymarket Realistic) | 109 | 76.15% | \$360.69 | +260.69% | 1.01% | 5.01 | 13.64 |
+| 2 | Medium Fees (Conservative) | 109 | 76.15% | \$244.73 | +144.73% | 1.02% | 5.50 | 9.32 |
+| 3 | High Fees (Pessimistic) | 109 | 76.15% | \$239.83 | +139.83% | 1.04% | 5.42 | 9.11 |
+| 4 | Aggressive Position Sizing (2.0% size) | 109 | 76.15% | \$521.69 | +421.69% | 4.04% | 6.28 | 5.27 |
+| 5 | Broad Threshold (55% Confidence) | 113 | 75.22% | \$359.97 | +259.97% | 1.01% | 5.02 | 12.54 |
+| 6 | Strict Threshold (70% Confidence) | 98 | 79.59% | \$360.20 | +260.20% | 1.00% | 5.05 | 17.29 |
 
-Private - All rights reserved
+> [!NOTE]
+> For a full breakdown of the mathematical audit, simulator bug fixes, and feature importance rankings, refer to the **[docs/REPORT_BACKTEST.md](docs/REPORT_BACKTEST.md)**.
+
+---
+
+## ⚠️ Slippage & Scale Constraints
+
+Due to the thin nature of short-term (5-minute) Polymarket contract books:
+1. **Capacity Limit:** Increasing position size triggers severe negative price impact. A transaction of \$0.50 (ID 2) executes near mid-price, while a position of \$50.00 (ID 6) pushes prices up to the \$0.99 boundary, reducing returns from **+260%** to **+20%**.
+2. **Execution Size Capping:** If deploying live, trade sizes **must be capped at \$10.00 to \$20.00 per trade** to avoid eating up the thin orderbook liquidity.
+3. **Execution Delay:** Real-world transaction submission over blockchain APIs introduces 1-3 seconds of network delay. This execution latency must be accounted for before risking real capital.
+
+---
+
+## 📚 Detailed Documentation Index
+
+For deeper investigations into specific modules, consult the archived resources:
+* **[Comprehensive Model & Backtest Report](docs/REPORT_BACKTEST.md):** Analysis of the prediction metrics, feature rankings, and simulator audits.
+* **[ML Model Performance & Validation Report](docs/REPORT_MODEL.md):** Detailed analysis of training vs. validation metrics, XGBoost parameters, and feature engineering.
+* **[Temporal Robustness Validation Report](docs/REPORT_TEMPORAL_ROBUSTNESS.md):** Out-of-sample temporal cross-validation (Front, Middle, End splits) evaluating backtest robustness.
+* **[Paper Trading Operational Guide](docs/REPORT_PAPER_TRADING.md):** Setup, configuration, and endpoint operational loop guide for real-time paper testing.
+* **[System Implementation Plan](docs/implementation_plan.md):** Complete specifications of database schemas, Go collector details, and production API design.
+* **[Operations & Reset Guide](docs/run_and_reset_fect_data.md):** Instructions for running data collectors, resetting database states, and synchronizing time-series indexes.
+* **[Original Tech Stack Document](docs/README_OLD.md):** Details on Prometheus, Grafana, MLflow logging, and container setups.
+
+---
+*This repository is for educational and research purposes only. Use at your own risk.*

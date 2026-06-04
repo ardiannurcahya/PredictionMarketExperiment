@@ -143,13 +143,9 @@ class BacktestEngine:
         }
 
     def _signal_for_row(self, row: pd.Series, probability_up: float, confidence: float) -> str:
-        if confidence < self.config.min_confidence:
-            return "NO_TRADE"
-
-        if row["outcome"] == "UP" and probability_up >= self.config.confidence_threshold:
+        # Note: probability_up is the predicted probability of the row's outcome winning.
+        if probability_up >= self.config.confidence_threshold:
             return "BUY_YES"
-        if row["outcome"] == "DOWN" and probability_up <= (1 - self.config.confidence_threshold):
-            return "BUY_NO"
         return "NO_TRADE"
 
     def _simulate_trade(
