@@ -102,6 +102,7 @@ class DatasetConfig(BaseModel):
     min_feature_fill_ratio: float = 0.8
     gap_seconds: int = 0
     pre_window_offset_seconds: int = 0
+    min_elapsed_seconds: int = 0
     feature_names: list[str] = Field(default_factory=lambda: FEATURE_NAMES)
     audit_columns: list[str] = Field(default_factory=lambda: AUDIT_COLUMNS)
     split: SplitConfig = Field(default_factory=SplitConfig)

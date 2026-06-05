@@ -606,3 +606,70 @@ def test_pre_window_filtering_limits_features():
     assert not df.empty
     assert len(df) == 2
     assert (pd.to_datetime(df["timestamp"]) == pd.Timestamp("2024-01-01 11:48:00")).all()
+
+
+def test_min_elapsed_seconds_filtering():
+    """If min_elapsed_seconds is set, features must be at least min_elapsed_seconds after market_start."""
+    labels = pd.DataFrame(
+        {
+            "market_id": ["m001"],
+            "timeframe": ["5m"],
+            "market_start": [pd.Timestamp("2024-01-01 12:00:00")],
+            "market_end": [pd.Timestamp("2024-01-01 12:05:00")],
+            "btc_price_open": [50000.0],
+            "btc_price_close": [50100.0],
+            "label": [1],
+        }
+    )
+
+    # We have three snapshots:
+    # 1. 30 seconds after market start (12:00:30)
+    # 2. 90 seconds after market start (12:01:30)
+    # 3. 200 seconds after market start (12:03:20)
+    # With min_elapsed_seconds = 60, the snapshot at 12:00:30 is excluded.
+    # The latest snapshot that fits remaining rules will be taken.
+    features = pd.DataFrame(
+        {
+            "as_of": [
+                pd.Timestamp("2024-01-01 12:00:30"),
+                pd.Timestamp("2024-01-01 12:00:30"),
+                pd.Timestamp("2024-01-01 12:01:30"),
+                pd.Timestamp("2024-01-01 12:01:30"),
+                pd.Timestamp("2024-01-01 12:03:20"),
+                pd.Timestamp("2024-01-01 12:03:20"),
+            ],
+            "market_id": ["m001", "m001", "m001", "m001", "m001", "m001"],
+            "outcome": ["UP", "DOWN", "UP", "DOWN", "UP", "DOWN"],
+            "timeframe": ["5m", "5m", "5m", "5m", "5m", "5m"],
+            "feature_name": ["odds_level", "odds_level", "odds_level", "odds_level", "odds_level", "odds_level"],
+            "feature_value": [0.55, 0.45, 0.60, 0.40, 0.65, 0.35],
+            "feature_version": ["v1", "v1", "v1", "v1", "v1", "v1"],
+            "feature_group": ["odds", "odds", "odds", "odds", "odds", "odds"],
+        }
+    )
+
+    config = Config()
+    config.dataset.min_elapsed_seconds = 60
+    config.dataset.min_feature_fill_ratio = 0.0
+
+    # Without any other filters, it should select the latest snapshot: 12:03:20
+    builder = _make_builder(labels, features, config=config)
+    df = builder.build_dataset("5m")
+
+    assert not df.empty
+    assert len(df) == 2
+    assert (pd.to_datetime(df["timestamp"]) == pd.Timestamp("2024-01-01 12:03:20")).all()
+
+    # Now let's combine with gap_seconds = 120 (remaining seconds must be >= 120).
+    # Since market ends at 12:05:00:
+    # 12:03:20 leaves 100 seconds (too small, excluded)
+    # 12:01:30 leaves 210 seconds (>= 120, valid)
+    # 12:00:30 is valid for gap_seconds, but excluded by min_elapsed_seconds = 60.
+    # So 12:01:30 should be selected.
+    config.dataset.gap_seconds = 120
+    builder2 = _make_builder(labels, features, config=config)
+    df2 = builder2.build_dataset("5m")
+
+    assert not df2.empty
+    assert len(df2) == 2
+    assert (pd.to_datetime(df2["timestamp"]) == pd.Timestamp("2024-01-01 12:01:30")).all()

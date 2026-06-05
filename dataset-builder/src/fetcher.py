@@ -218,6 +218,9 @@ class ClickHouseFetcher:
         start_dt: Optional[datetime] = None,
         end_dt: Optional[datetime] = None,
         market_ids: Optional[list[str]] = None,
+        gap_seconds: int = 0,
+        pre_window_offset_seconds: int = 0,
+        min_elapsed_seconds: int = 0,
     ) -> pd.DataFrame:
         """Fetch raw EAV feature rows from features_eav table.
 
@@ -229,36 +232,95 @@ class ClickHouseFetcher:
             start_dt: Lower bound on the as_of timestamp.
             end_dt: Upper bound on the as_of timestamp.
             market_ids: List of market IDs to restrict to (use after fetch_labels).
+            gap_seconds: Minimum seconds before market end.
+            pre_window_offset_seconds: Offset before market start.
+            min_elapsed_seconds: Minimum seconds since market start.
 
         Returns:
             DataFrame with columns:
                 as_of, market_id, outcome, timeframe, feature_name, feature_value
         """
         client = self._require_client()
-        conds: list[str] = []
-        if timeframe:
-            conds.append(f"timeframe = {_sql_string(timeframe)}")
-        if start_dt:
-            conds.append(f"as_of >= {_sql_datetime(start_dt)}")
-        if end_dt:
-            conds.append(f"as_of <= {_sql_datetime(end_dt)}")
-        if market_ids:
-            ids_str = ", ".join(_sql_string(str(m)) for m in market_ids)
-            conds.append(f"market_id IN ({ids_str})")
-        where = ("WHERE " + " AND ".join(conds)) if conds else ""
 
-        query = f"""
-        SELECT
-            as_of,
-            market_id,
-            toString(outcome)   AS outcome,
-            toString(timeframe) AS timeframe,
-            feature_name,
-            feature_value
-        FROM features_eav
-        {where}
-        ORDER BY market_id, outcome, timeframe, as_of ASC
-        """
+        # Build optimized query if we want to get only the latest pre-resolution snapshots
+        if gap_seconds > 0 or pre_window_offset_seconds > 0 or min_elapsed_seconds > 0:
+            conds_sub: list[str] = []
+            if timeframe:
+                conds_sub.append(f"f2.timeframe = {_sql_string(timeframe)}")
+            if start_dt:
+                conds_sub.append(f"f2.as_of >= {_sql_datetime(start_dt)}")
+            if end_dt:
+                conds_sub.append(f"f2.as_of <= {_sql_datetime(end_dt)}")
+            if market_ids:
+                ids_str = ", ".join(_sql_string(str(m)) for m in market_ids)
+                conds_sub.append(f"f2.market_id IN ({ids_str})")
+
+            # Leakage / pre-window filtering
+            if pre_window_offset_seconds > 0:
+                conds_sub.append(f"f2.as_of <= l.market_start - INTERVAL {pre_window_offset_seconds} SECOND")
+            elif gap_seconds > 0:
+                conds_sub.append(f"f2.as_of <= l.market_end - INTERVAL {gap_seconds} SECOND")
+            else:
+                conds_sub.append(f"f2.as_of < l.market_end")
+
+            # Elapsed time filtering
+            if min_elapsed_seconds > 0:
+                conds_sub.append(f"f2.as_of >= l.market_start + INTERVAL {min_elapsed_seconds} SECOND")
+
+            where_sub = ("WHERE " + " AND ".join(conds_sub)) if conds_sub else ""
+
+            query = f"""
+            SELECT
+                f.as_of AS as_of,
+                f.market_id AS market_id,
+                toString(f.outcome) AS outcome,
+                toString(f.timeframe) AS timeframe,
+                f.feature_name AS feature_name,
+                f.feature_value AS feature_value
+            FROM features_eav AS f
+            INNER JOIN (
+                SELECT
+                    f2.market_id,
+                    f2.outcome,
+                    f2.timeframe,
+                    max(f2.as_of) AS max_as_of
+                FROM features_eav AS f2
+                INNER JOIN labels AS l
+                    ON f2.market_id = l.market_id AND f2.timeframe = l.timeframe
+                {where_sub}
+                GROUP BY f2.market_id, f2.outcome, f2.timeframe
+            ) AS m
+              ON f.market_id = m.market_id
+              AND f.outcome = m.outcome
+              AND f.timeframe = m.timeframe
+              AND f.as_of = m.max_as_of
+            """
+        else:
+            conds: list[str] = []
+            if timeframe:
+                conds.append(f"timeframe = {_sql_string(timeframe)}")
+            if start_dt:
+                conds.append(f"as_of >= {_sql_datetime(start_dt)}")
+            if end_dt:
+                conds.append(f"as_of <= {_sql_datetime(end_dt)}")
+            if market_ids:
+                ids_str = ", ".join(_sql_string(str(m)) for m in market_ids)
+                conds.append(f"market_id IN ({ids_str})")
+            where = ("WHERE " + " AND ".join(conds)) if conds else ""
+
+            query = f"""
+            SELECT
+                as_of,
+                market_id,
+                toString(outcome)   AS outcome,
+                toString(timeframe) AS timeframe,
+                feature_name,
+                feature_value
+            FROM features_eav
+            {where}
+            ORDER BY market_id, outcome, timeframe, as_of ASC
+            """
+
         result = client.query(query)
         df = pd.DataFrame(
             result.result_rows,

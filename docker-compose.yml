@@ -196,8 +196,8 @@ services:
       - REDIS_URL=redis://redis:6379
       - CLICKHOUSE_URL=http://clickhouse:8123
       - LOG_LEVEL=info
-      - MIN_REMAINING_SECONDS=60
-      - MIN_ELAPSED_SECONDS=30
+      - MIN_REMAINING_SECONDS=90
+      - MIN_ELAPSED_SECONDS=60
       - ALLOW_POST_WINDOW_ENTRY=false
       - GAMMA_API_URL=https://gamma-api.polymarket.com
     depends_on:

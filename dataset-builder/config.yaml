@@ -12,6 +12,8 @@ dataset:
     - "15m"
   min_samples_for_training: 100
   min_days_for_training: 1
+  gap_seconds: 90
+  min_elapsed_seconds: 60
   split:
     train_days: 7
     val_days: 1
