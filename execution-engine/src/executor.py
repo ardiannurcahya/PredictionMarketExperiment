@@ -19,7 +19,13 @@ GAMMA_API_URL = os.getenv("GAMMA_API_URL", "https://gamma-api.polymarket.com")
 
 # Safety: do not enter a market with less than this many seconds remaining
 # before its endDate. Gives orderbook/slippage checks time to settle.
-MIN_REMAINING_SECONDS = 30
+MIN_REMAINING_SECONDS = int(os.getenv("MIN_REMAINING_SECONDS", "60"))
+
+# Min seconds that must have elapsed after market start before we can enter
+MIN_ELAPSED_SECONDS = int(os.getenv("MIN_ELAPSED_SECONDS", "30"))
+
+# Whether to allow entering a market after its endDate (post-window / completed candles)
+ALLOW_POST_WINDOW_ENTRY = os.getenv("ALLOW_POST_WINDOW_ENTRY", "false").lower() == "true"
 
 # Polymarket flips a market's `closed` flag to True the instant it resolves,
 # and the candle engine only publishes `is_complete=true` candles. By the
@@ -209,6 +215,10 @@ def is_market_in_active_window(
         #    Allow a small post-end grace window so a fresh completed candle
         #    (published at/just-after market close) is still actionable.
         seconds_since_end = (now_kst - end_kst).total_seconds()
+        elapsed_seconds = (now_kst - start_kst).total_seconds()
+        remaining_seconds = (end_kst - now_kst).total_seconds()
+
+        # Check if market has not started yet
         if now_kst < start_kst:
             logger.info(
                 "Skip: market not yet started",
@@ -218,6 +228,28 @@ def is_market_in_active_window(
                 now_kst=now_kst.isoformat(),
             )
             return False
+
+        # Enforce MIN_ELAPSED_SECONDS to avoid entering pre-window or at the very start of the window
+        if elapsed_seconds < MIN_ELAPSED_SECONDS:
+            logger.info(
+                "Skip: market has not elapsed minimum duration",
+                market_id=market_id,
+                elapsed_seconds=elapsed_seconds,
+                min_elapsed_seconds=MIN_ELAPSED_SECONDS,
+            )
+            return False
+
+        # Enforce post-window entry block if ALLOW_POST_WINDOW_ENTRY is false
+        if remaining_seconds <= 0 and not ALLOW_POST_WINDOW_ENTRY:
+            logger.info(
+                "Skip: market is closed and post-window entry is disallowed",
+                market_id=market_id,
+                remaining_seconds=remaining_seconds,
+                allow_post_window_entry=ALLOW_POST_WINDOW_ENTRY,
+            )
+            return False
+
+        # Enforce post-end grace check
         if seconds_since_end > POST_END_GRACE_SECONDS:
             logger.info(
                 "Skip: market outside active window (post-end grace exceeded)",
@@ -230,11 +262,8 @@ def is_market_in_active_window(
             )
             return False
 
-        # 7. 30-second safety check: never enter a market that is about to
-        #    close. Only applies while the market is still in its active
-        #    window (now_kst < end_kst); past-end events bypass this check
-        #    because the grace window already bounds how stale they can be.
-        remaining_seconds = (end_kst - now_kst).total_seconds()
+        # 7. Safety check: never enter a market that is about to close.
+        # Only applies while the market is still in its active window (remaining_seconds >= 0)
         if remaining_seconds >= 0 and remaining_seconds < min_remaining_seconds:
             logger.info(
                 "Skip: market has less than minimum remaining seconds",
@@ -290,6 +319,7 @@ class LiveExecutionAgent:
         # re-evaluate on the next valid candle event.
         self.executed_markets: set[str] = set()
         self.executed_cycles: set[str] = set()
+        self.orderbook_cache: dict[str, tuple[dict, float]] = {}
 
         # 2. Check if credentials are present and not placeholders
         self.has_credentials = all([self.api_key, self.api_secret, self.api_passphrase, self.private_key])
@@ -363,13 +393,123 @@ class LiveExecutionAgent:
             return 0.0
 
     def get_orderbook(self, token_id: str) -> Optional[dict]:
+        # First check cache (valid for 5 minutes / 300 seconds)
+        if token_id in self.orderbook_cache:
+            book, ts = self.orderbook_cache[token_id]
+            if time.time() - ts < 300:
+                logger.info("Using cached orderbook snapshot", token_id=token_id, age=time.time() - ts)
+                return book
+
         if not self.clob_client:
             return None
         try:
-            return self.clob_client.get_order_book(token_id=token_id)
+            book = self.clob_client.get_order_book(token_id=token_id)
+            if book:
+                self.orderbook_cache[token_id] = (book, time.time())
+            return book
         except Exception as e:
             logger.error("Failed to fetch orderbook from CLOB", error=str(e))
             return None
+
+    async def wait_for_fill(self, order_id: str, timeout: float = 3.0, interval: float = 0.5) -> bool:
+        if not self.clob_client:
+            return True # Dry run, assume filled
+        start_time = time.time()
+        while time.time() - start_time < timeout:
+            try:
+                order_details = self.clob_client.get_order(order_id)
+                status = order_details.get("status", "").upper()
+                if status == "FILLED":
+                    logger.info("Order fully filled", order_id=order_id)
+                    return True
+                if status == "CANCELED":
+                    logger.warning("Order was canceled", order_id=order_id)
+                    return False
+                logger.debug("Polling order status", order_id=order_id, status=status)
+            except Exception as e:
+                logger.warning("Error polling order status", order_id=order_id, error=str(e))
+            await asyncio.sleep(interval)
+        return False
+
+    async def prefetch_orderbooks_on_cycle(self):
+        """When a new 5m cycle begins, pre-fetch orderbooks for all active 5m markets in parallel and cache them."""
+        url = f"{GAMMA_API_URL}/markets?tag=btc&active=true&closed=false&limit=100"
+        try:
+            resp = requests.get(url, timeout=5)
+            if resp.status_code != 200:
+                logger.error("Failed to fetch active markets for pre-fetch", status=resp.status_code)
+                return
+            markets = resp.json()
+        except Exception as e:
+            logger.error("Failed to call Gamma API for pre-fetch", error=str(e))
+            return
+
+        target_markets = []
+        for market in markets:
+            market_id = market.get("id")
+            slug = market.get("slug", "").lower()
+            
+            # Duration check (must be 5m, meaning 300 seconds)
+            start_date_str = market.get("eventStartTime") or market.get("startDate")
+            end_date_str = market.get("endDate")
+            is_5m = False
+            if start_date_str and end_date_str:
+                try:
+                    start_dt = datetime.fromisoformat(start_date_str.replace("Z", "+00:00"))
+                    end_dt = datetime.fromisoformat(end_date_str.replace("Z", "+00:00"))
+                    duration = (end_dt - start_dt).total_seconds()
+                    if duration == 300:
+                        is_5m = True
+                except Exception:
+                    pass
+            
+            if "15m" in slug or "15-minute" in slug or "15-min" in slug:
+                is_5m = False
+                
+            if is_5m and market_id:
+                clob_tokens_raw = market.get("clobTokenIds", "[]")
+                try:
+                    token_ids = json.loads(clob_tokens_raw)
+                    if len(token_ids) >= 2:
+                        target_markets.append((market_id, token_ids[0], token_ids[1]))
+                except Exception:
+                    pass
+
+        if not target_markets:
+            logger.info("No active 5m markets found to pre-fetch")
+            return
+
+        logger.info("Pre-fetching orderbooks for active 5m markets", count=len(target_markets))
+
+        async def fetch_one(market_id, yes_token, no_token):
+            loop = asyncio.get_running_loop()
+            try:
+                yes_book = await loop.run_in_executor(None, self.get_orderbook, yes_token)
+                no_book = await loop.run_in_executor(None, self.get_orderbook, no_token)
+                if yes_book:
+                    self.orderbook_cache[yes_token] = (yes_book, time.time())
+                if no_book:
+                    self.orderbook_cache[no_token] = (no_book, time.time())
+            except Exception as e:
+                logger.error("Failed to pre-fetch orderbook for market", market_id=market_id, error=str(e))
+
+        tasks = [fetch_one(m_id, y_tok, n_tok) for m_id, y_tok, n_tok in target_markets]
+        await asyncio.gather(*tasks, return_exceptions=True)
+        logger.info("Pre-fetched orderbooks complete", cache_size=len(self.orderbook_cache))
+
+    async def prefetch_loop(self):
+        """Background loop that triggers pre-fetching at the start of each KST 5m cycle."""
+        logger.info("Starting orderbook pre-fetch background loop")
+        last_cycle = ""
+        while True:
+            try:
+                current_cycle = self._get_current_kst_cycle_id()
+                if current_cycle != last_cycle:
+                    last_cycle = current_cycle
+                    await self.prefetch_orderbooks_on_cycle()
+            except Exception as e:
+                logger.error("Error in prefetch loop", error=str(e))
+            await asyncio.sleep(10)
 
     def place_order(self, token_id: str, price: float, shares: float, side: str) -> Optional[dict]:
         if not self.clob_client:
@@ -393,6 +533,9 @@ class LiveExecutionAgent:
     async def start(self):
         """Subscribe to Redis Stream and wait for signals to process."""
         logger.info("Starting live execution loop...")
+
+        # Start pre-fetch background task (Option C)
+        asyncio.create_task(self.prefetch_loop())
 
         while True:
             try:
@@ -458,7 +601,10 @@ class LiveExecutionAgent:
             tz_kst = ZoneInfo("Asia/Seoul")
             cutoff = datetime.now(tz_kst) - CYCLE_RETENTION
             cutoff_id = cutoff.strftime("%Y%m%d%H%M")
-            self.executed_cycles = {c for c in self.executed_cycles if c >= cutoff_id}
+            self.executed_cycles = {
+                c for c in self.executed_cycles
+                if (c.split(":", 1)[1] if ":" in c else c) >= cutoff_id
+            }
         except Exception:
             # Best-effort cleanup; never let housekeeping kill the loop.
             pass
@@ -513,11 +659,12 @@ class LiveExecutionAgent:
         if not is_market_in_active_window(market_id, timeframe):
             return
 
-        # 3. Global cycle guard: at most one execution per 5m KST cycle.
+        # 3. Per-market cycle guard: at most one execution per market per 5m KST cycle.
         cycle_id = self._get_current_kst_cycle_id()
-        if cycle_id in self.executed_cycles:
+        cycle_key = f"{market_id}:{cycle_id}"
+        if cycle_key in self.executed_cycles:
             logger.info(
-                "Skip: duplicate cycle",
+                "Skip: duplicate cycle for this market",
                 market_id=market_id, cycle_id=cycle_id,
                 executed_cycles_size=len(self.executed_cycles),
             )
@@ -552,12 +699,17 @@ class LiveExecutionAgent:
                 confidence=confidence, action=suggested_action, cycle_id=cycle_id,
             )
 
-            # 6. Confidence threshold
-            if confidence < self.confidence_threshold:
+            # 6. Confidence threshold / edge check (Option E)
+            edge = abs(probability_up - 0.5)
+            min_edge = self.confidence_threshold - 0.5
+            if edge < min_edge:
                 logger.info(
-                    "Skip: low confidence",
-                    market_id=market_id, confidence=confidence,
-                    threshold=self.confidence_threshold, cycle_id=cycle_id,
+                    "Skip: low edge",
+                    market_id=market_id,
+                    probability_up=probability_up,
+                    edge=edge,
+                    min_edge=min_edge,
+                    cycle_id=cycle_id,
                 )
                 return
 
@@ -587,9 +739,10 @@ class LiveExecutionAgent:
             # have caused a cycle rollover, in which case we must NOT record
             # this trade against the new (still-unfilled) cycle.
             current_cycle_id = self._get_current_kst_cycle_id()
-            if current_cycle_id in self.executed_cycles:
+            current_cycle_key = f"{market_id}:{current_cycle_id}"
+            if current_cycle_key in self.executed_cycles:
                 logger.info(
-                    "Skip: duplicate cycle (post-inference)",
+                    "Skip: duplicate cycle (post-inference) for this market",
                     market_id=market_id, cycle_id=current_cycle_id,
                 )
                 return
@@ -603,12 +756,12 @@ class LiveExecutionAgent:
                 )
                 # Only now do we lock the market/cycle.
                 self.executed_markets.add(market_id)
-                self.executed_cycles.add(current_cycle_id)
+                self.executed_cycles.add(f"{market_id}:{current_cycle_id}")
                 return
 
             # Fetch latest balance to compute sizing dynamically
             wallet_balance = self.get_balance()
-            if wallet_balance < 1.01:  # Less than $1.01 USDC/pUSD
+            if wallet_balance < 5.00:  # Raised from 1.01 to 5.00 for safety (Option B)
                 logger.error(
                     "Skip: insufficient wallet balance for live trading",
                     market_id=market_id, balance=wallet_balance,
@@ -621,8 +774,17 @@ class LiveExecutionAgent:
             # Cap stake size (safety filter)
             if stake > 50.0:  # Safety cap at $50 per trade
                 stake = 50.0
-            if stake < 1.01:  # Minimum Polymarket order size is $1.00 (using 1.01 to avoid rounding issues)
-                stake = 1.01
+                
+            # If stake is less than minimum order size ($1.01) but raising it would exceed 25% of balance, reject (Option B)
+            if stake < 1.01:
+                if wallet_balance * 0.25 >= 1.01:
+                    stake = 1.01
+                else:
+                    logger.error(
+                        "Skip: stake sizing would exceed 25% safety limit of wallet balance",
+                        market_id=market_id, stake=stake, balance=wallet_balance,
+                    )
+                    return
 
             # Check current orderbook to prevent market order slippage
             book = self.get_orderbook(target_token_id)
@@ -669,19 +831,62 @@ class LiveExecutionAgent:
             if order_res:
                 order_id = order_res.get("orderID")
                 logger.info(
-                    "Live trade executed successfully",
+                    "Live trade submitted",
                     order_id=order_id, market_id=market_id,
                     cycle_id=current_cycle_id,
                 )
+                
+                # Check for fill confirmation (Option F)
+                filled = await self.wait_for_fill(order_id, timeout=3.0)
+                if not filled:
+                    logger.warning("Order not filled within timeout, canceling and re-quoting", order_id=order_id)
+                    from types import SimpleNamespace
+                    try:
+                        self.clob_client.cancel_order(SimpleNamespace(orderID=order_id))
+                    except Exception as e:
+                        logger.error("Failed to cancel order", order_id=order_id, error=str(e))
+                        
+                    # Fetch status again to make sure it was not filled right before cancel
+                    try:
+                        final_details = self.clob_client.get_order(order_id)
+                        status = final_details.get("status", "").upper()
+                    except Exception:
+                        status = "UNKNOWN"
+                        
+                    if status != "FILLED":
+                        # Fetch the latest orderbook and re-quote with higher slippage (+0.02)
+                        book = self.get_orderbook(target_token_id)
+                        if book and book.get("asks"):
+                            new_best_ask = float(book["asks"][0].get("price"))
+                            limit_price = min(new_best_ask + 0.02, 0.99)
+                            shares = stake / limit_price
+                            logger.info(
+                                "Re-submitting live order with higher slippage",
+                                market_id=market_id, token=target_token_id,
+                                price=limit_price, shares=shares,
+                            )
+                            order_res2 = self.place_order(
+                                token_id=target_token_id,
+                                price=limit_price,
+                                shares=shares,
+                                side=side
+                            )
+                            if order_res2:
+                                order_id2 = order_res2.get("orderID")
+                                logger.info("Re-submitted live trade executed", order_id=order_id2)
+                            else:
+                                logger.error("Re-submission failed")
+                        else:
+                            logger.error("Failed to fetch orderbook for re-submission")
+
                 # Only now do we lock the market/cycle.
                 self.executed_markets.add(market_id)
-                self.executed_cycles.add(current_cycle_id)
+                self.executed_cycles.add(f"{market_id}:{current_cycle_id}")
             else:
                 logger.error(
                     "Skip: live order placement failed",
                     market_id=market_id, cycle_id=current_cycle_id,
                 )
-                # Do NOT add to executed_markets / executed_cycles - allow retry.
 
         except Exception as e:
             logger.error(

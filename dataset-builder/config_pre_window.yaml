@@ -1,0 +1,22 @@
+clickhouse:
+  host: "127.0.0.1"
+  port: 8123
+  database: "polymarket"
+  username: "default"
+  password: ""
+
+dataset:
+  output_dir: "data/datasets_pre_window"
+  timeframes:
+    - "5m"
+  min_samples_for_training: 100
+  min_days_for_training: 1
+  pre_window_offset_seconds: 600
+  split:
+    train_days: 7
+    val_days: 1
+    test_days: 1
+    min_samples: 50
+  formats:
+    - "parquet"
+    - "feather"

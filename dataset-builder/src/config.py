@@ -100,6 +100,8 @@ class DatasetConfig(BaseModel):
     # Set min_days_for_training=30 in production once 30 days of data accumulate
     min_days_for_training: int = 1
     min_feature_fill_ratio: float = 0.8
+    gap_seconds: int = 0
+    pre_window_offset_seconds: int = 0
     feature_names: list[str] = Field(default_factory=lambda: FEATURE_NAMES)
     audit_columns: list[str] = Field(default_factory=lambda: AUDIT_COLUMNS)
     split: SplitConfig = Field(default_factory=SplitConfig)

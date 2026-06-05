@@ -284,6 +284,129 @@ class CloseRequest(BaseModel):
     exit_price: float = 1.0
 
 
+def is_market_in_active_window(market_id: str, candle_timeframe: str) -> bool:
+    """Validate that the market is in the active trading window, matching the live execution engine."""
+    import os
+    import urllib.request
+    import json
+    import re
+    from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo
+    
+    gamma_api_url = os.getenv("GAMMA_API_URL", "https://gamma-api.polymarket.com")
+    url = f"{gamma_api_url}/markets/{market_id}"
+    
+    # Load settings from environment variables to match live execution
+    min_remaining_seconds = int(os.getenv("MIN_REMAINING_SECONDS", "60"))
+    min_elapsed_seconds = int(os.getenv("MIN_ELAPSED_SECONDS", "30"))
+    allow_post_window_entry = os.getenv("ALLOW_POST_WINDOW_ENTRY", "false").lower() == "true"
+    post_end_grace_seconds = 10
+    
+    tz_kst = ZoneInfo("Asia/Seoul")
+    now_kst = datetime.now(tz_kst)
+    
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            if resp.status != 200:
+                logger.error("Active window check failed: Gamma API non-200", market_id=market_id, status=resp.status)
+                return False
+            data = json.loads(resp.read().decode())
+            
+        slug = data.get("slug", "").lower()
+        title = data.get("title", "").lower()
+        question = data.get("question", "").lower()
+        active = data.get("active", False)
+        
+        if not active:
+            logger.info("Skip: market is not active", market_id=market_id)
+            return False
+            
+        is_btc = (
+            "btc" in slug or "bitcoin" in slug
+            or "btc" in question or "bitcoin" in question
+            or "btc" in title or "bitcoin" in title
+        )
+        if not is_btc:
+            logger.info("Skip: market is not a BTC market", market_id=market_id, slug=slug)
+            return False
+            
+        if candle_timeframe != "5m":
+            logger.info("Skip: candle timeframe is not 5m", market_id=market_id, timeframe=candle_timeframe)
+            return False
+            
+        if "15m" in slug or "15-minute" in slug or "15-min" in slug:
+            logger.info("Skip: market is a 15m market based on slug", market_id=market_id, slug=slug)
+            return False
+            
+        start_kst = None
+        end_kst = None
+        duration_sec = None
+        
+        start_date_str = data.get("eventStartTime") or data.get("startDate")
+        end_date_str = data.get("endDate")
+        
+        if start_date_str and end_date_str:
+            try:
+                start_dt = datetime.fromisoformat(start_date_str.replace("Z", "+00:00"))
+                end_dt = datetime.fromisoformat(end_date_str.replace("Z", "+00:00"))
+                start_kst = start_dt.astimezone(tz_kst)
+                end_kst = end_dt.astimezone(tz_kst)
+                duration_sec = int((end_dt - start_dt).total_seconds())
+            except Exception as ex:
+                logger.warning("Failed to parse market start/end dates, falling back to slug parsing", market_id=market_id, error=str(ex))
+                
+        if not start_kst or not end_kst:
+            match = re.search(r"btc-updown-(5m|15m)-(\d+)", slug)
+            if match:
+                tf = match.group(1)
+                epoch = int(match.group(2))
+                start_dt = datetime.fromtimestamp(epoch, tz=timezone.utc)
+                duration = 300 if tf == "5m" else 900
+                end_dt = datetime.fromtimestamp(epoch + duration, tz=timezone.utc)
+                start_kst = start_dt.astimezone(tz_kst)
+                end_kst = end_dt.astimezone(tz_kst)
+                duration_sec = duration
+                
+        if not start_kst or not end_kst:
+            logger.error("Active window check failed: could not determine market start/end times", market_id=market_id, slug=slug)
+            return False
+            
+        if duration_sec is not None and duration_sec != 300:
+            logger.info("Skip: market duration is not 5 minutes", market_id=market_id, duration_seconds=duration_sec)
+            return False
+            
+        seconds_since_end = (now_kst - end_kst).total_seconds()
+        elapsed_seconds = (now_kst - start_kst).total_seconds()
+        remaining_seconds = (end_kst - now_kst).total_seconds()
+        
+        if now_kst < start_kst:
+            logger.info("Skip: market not yet started", market_id=market_id, start_kst=start_kst.isoformat(), now_kst=now_kst.isoformat())
+            return False
+            
+        if elapsed_seconds < min_elapsed_seconds:
+            logger.info("Skip: market has not elapsed minimum duration", market_id=market_id, elapsed_seconds=elapsed_seconds, min_elapsed_seconds=min_elapsed_seconds)
+            return False
+            
+        if remaining_seconds <= 0 and not allow_post_window_entry:
+            logger.info("Skip: market is closed and post-window entry is disallowed", market_id=market_id, remaining_seconds=remaining_seconds)
+            return False
+            
+        if seconds_since_end > post_end_grace_seconds:
+            logger.info("Skip: market outside active window (post-end grace exceeded)", market_id=market_id, seconds_since_end=seconds_since_end)
+            return False
+            
+        if remaining_seconds >= 0 and remaining_seconds < min_remaining_seconds:
+            logger.info("Skip: market has less than minimum remaining seconds", market_id=market_id, remaining_seconds=remaining_seconds, min_remaining_seconds=min_remaining_seconds)
+            return False
+            
+        logger.info("Market validated in active window for paper trading", market_id=market_id, remaining_seconds=remaining_seconds)
+        return True
+    except Exception as e:
+        logger.error("Active window check failed: exception", market_id=market_id, error=str(e))
+        return False
+
+
 async def run_prediction_bridge():
     """Listens to the market:candles stream to trigger prediction and forward signal to paper trading"""
     import os
@@ -329,13 +452,16 @@ async def run_prediction_bridge():
                         timeframe = payload.get("timeframe")
                         is_complete = payload.get("is_complete")
                         
-                        if timeframe != "5m" or is_complete != "true":
+                        if timeframe != "5m":
                             continue
                             
                         market_id = payload.get("market_id")
                         close_odds = float(payload.get("close_odds", 0.5))
                         
-                        logger.info("Completed 5m candle detected, triggering inference", market_id=market_id, close_odds=close_odds)
+                        if not is_market_in_active_window(market_id, timeframe):
+                            continue
+                            
+                        logger.info("5m candle detected, triggering inference", market_id=market_id, close_odds=close_odds, is_complete=is_complete)
                         
                         # Wait a short delay to allow the feature computer to compute features
                         await asyncio.sleep(1.5)
@@ -409,6 +535,7 @@ async def run_resolution_bridge():
                         result = json.loads(response.read().decode())
                         rows = result.get("data", [])
                         
+                    closed_any = False
                     for row in rows:
                         market_id = row.get("market_id")
                         winner = row.get("winner")
@@ -467,48 +594,13 @@ async def run_autosave_loop():
 async def startup():
     global engines, trackers
     
-    # 6 Configurations matching the backtest
+    # Single Configuration matching the live execution engine parameters
     configs = [
         {
-            "id": "config_1",
-            "name": "Low Fees (Polymarket Realistic)",
-            "pos_size": 0.005,
+            "id": "real_execution",
+            "name": "Live Execution Simulation",
+            "pos_size": 0.05,
             "threshold": 0.60,
-            "sim": PaperSimulationConfig(spread_cost=0.002, slippage_base=0.0005, slippage_factor=0.05, trading_fee=0.0)
-        },
-        {
-            "id": "config_2",
-            "name": "Medium Fees (Conservative)",
-            "pos_size": 0.005,
-            "threshold": 0.60,
-            "sim": PaperSimulationConfig(spread_cost=0.005, slippage_base=0.001, slippage_factor=0.1, trading_fee=0.005)
-        },
-        {
-            "id": "config_3",
-            "name": "High Fees (Pessimistic)",
-            "pos_size": 0.005,
-            "threshold": 0.60,
-            "sim": PaperSimulationConfig(spread_cost=0.01, slippage_base=0.001, slippage_factor=0.1, trading_fee=0.02)
-        },
-        {
-            "id": "config_4",
-            "name": "Aggressive Position Sizing (2.0% size)",
-            "pos_size": 0.02,
-            "threshold": 0.60,
-            "sim": PaperSimulationConfig(spread_cost=0.002, slippage_base=0.0005, slippage_factor=0.05, trading_fee=0.0)
-        },
-        {
-            "id": "config_5",
-            "name": "Broad Threshold (55% Confidence)",
-            "pos_size": 0.005,
-            "threshold": 0.55,
-            "sim": PaperSimulationConfig(spread_cost=0.002, slippage_base=0.0005, slippage_factor=0.05, trading_fee=0.0)
-        },
-        {
-            "id": "config_6",
-            "name": "Strict Threshold (70% Confidence)",
-            "pos_size": 0.005,
-            "threshold": 0.70,
             "sim": PaperSimulationConfig(spread_cost=0.002, slippage_base=0.0005, slippage_factor=0.05, trading_fee=0.0)
         }
     ]
@@ -516,7 +608,7 @@ async def startup():
     for c in configs:
         engines[c["id"]] = PaperTradingEngine(
             name=c["name"],
-            initial_capital=100.0,
+            initial_capital=10.0,
             position_size=c["pos_size"],
             confidence_threshold=c["threshold"],
             sim_config=c["sim"]
@@ -526,7 +618,7 @@ async def startup():
     # Load state from disk if exists
     load_state()
 
-    logger.info("Startup complete: Initialized 6 configurations for paper trading")
+    logger.info("Startup complete: Initialized 1 configuration (Live Execution Simulation) for paper trading")
 
     # Start the prediction, resolution, and autosave loops as background tasks
     import asyncio
@@ -699,7 +791,7 @@ async def serve_ui():
                     </div>
                     <div>
                         <h1 class="text-xl font-bold font-outfit tracking-wide bg-gradient-to-r from-indigo-200 via-indigo-100 to-purple-300 bg-clip-text text-transparent">Polymarket AI Trading</h1>
-                        <p class="text-xs text-indigo-400 font-medium tracking-wider">REAL-TIME MULTI-CONFIG PAPER TRADING</p>
+                        <p class="text-xs text-indigo-400 font-medium tracking-wider">REAL-TIME LIVE SIMULATION TRADING</p>
                     </div>
                 </div>
                 <div class="flex items-center gap-4">
@@ -719,7 +811,7 @@ async def serve_ui():
                 <div class="bg-black/30 border border-indigo-950/50 rounded-2xl p-6 backdrop-blur-md flex items-center justify-between">
                     <div>
                         <p class="text-xs font-bold text-indigo-400 uppercase tracking-widest">Active Configurations</p>
-                        <h3 class="text-3xl font-bold font-outfit mt-1">6 Folds</h3>
+                        <h3 class="text-3xl font-bold font-outfit mt-1">1 Config</h3>
                     </div>
                     <div class="text-3xl text-indigo-500"><i class="fa-solid fa-layer-group"></i></div>
                 </div>
@@ -732,14 +824,14 @@ async def serve_ui():
                 </div>
                 <div class="bg-black/30 border border-indigo-950/50 rounded-2xl p-6 backdrop-blur-md flex items-center justify-between">
                     <div>
-                        <p class="text-xs font-bold text-indigo-400 uppercase tracking-widest">Best Win Rate</p>
+                        <p class="text-xs font-bold text-indigo-400 uppercase tracking-widest">Win Rate</p>
                         <h3 id="best-win-rate" class="text-3xl font-bold font-outfit mt-1">0.00%</h3>
                     </div>
                     <div class="text-3xl text-indigo-500"><i class="fa-solid fa-trophy"></i></div>
                 </div>
                 <div class="bg-black/30 border border-indigo-950/50 rounded-2xl p-6 backdrop-blur-md flex items-center justify-between">
                     <div>
-                        <p class="text-xs font-bold text-indigo-400 uppercase tracking-widest">Best Net Profit</p>
+                        <p class="text-xs font-bold text-indigo-400 uppercase tracking-widest">Net Profit</p>
                         <h3 id="best-net-pnl" class="text-3xl font-bold font-outfit mt-1">+$0.00</h3>
                     </div>
                     <div class="text-3xl text-indigo-500"><i class="fa-solid fa-wallet"></i></div>
@@ -750,8 +842,8 @@ async def serve_ui():
             <div class="bg-black/30 border border-indigo-950/40 rounded-2xl p-6 backdrop-blur-md">
                 <div class="flex justify-between items-center mb-6">
                     <div>
-                        <h2 class="text-lg font-bold font-outfit tracking-wide">Real-time Equity Growth Comparison</h2>
-                        <p class="text-xs text-slate-400 mt-0.5">Tracking balance growth curves starting from \$100.00 base</p>
+                        <h2 class="text-lg font-bold font-outfit tracking-wide">Real-time Equity Growth</h2>
+                        <p class="text-xs text-slate-400 mt-0.5">Tracking balance growth curve starting from $10.00 base</p>
                     </div>
                     <span class="text-[10px] uppercase font-bold text-indigo-400 bg-indigo-950/60 px-2.5 py-1 rounded border border-indigo-800/40">Y-Axis: Balance ($) | X-Axis: Time</span>
                 </div>
@@ -763,8 +855,8 @@ async def serve_ui():
             <!-- Configurations Overview Matrix -->
             <div class="space-y-4">
                 <div>
-                    <h2 class="text-lg font-bold font-outfit tracking-wide">Parallel Configurations Matrix</h2>
-                    <p class="text-xs text-slate-400">Detailed metric overview of the 6 parallel simulation engines</p>
+                    <h2 class="text-lg font-bold font-outfit tracking-wide">Live Simulation Configuration Matrix</h2>
+                    <p class="text-xs text-slate-400">Detailed metric overview of the live execution simulation engine</p>
                 </div>
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-6" id="configs-matrix">
                     <!-- Config cards dynamically loaded -->
@@ -863,8 +955,8 @@ async def serve_ui():
 
         <script>
             let chartInstance = null;
-            const colors = ['#1f77b4', '#aec7e8', '#ff7f0e', '#2ca02c', '#9467bd', '#d62728'];
-            const configKeys = ['config_1', 'config_2', 'config_3', 'config_4', 'config_5', 'config_6'];
+            const colors = ['#3b82f6'];
+            const configKeys = ['real_execution'];
             
             // Format UTC ISO timestamp to Jakarta local time (Asia/Jakarta, UTC+7)
             function formatJakartaTime(isoString, includeDate = false) {
@@ -1008,10 +1100,10 @@ async def serve_ui():
                         <div>
                             <div class="flex justify-between items-start gap-2">
                                 <h4 class="font-semibold font-outfit text-sm text-slate-100">${m.name}</h4>
-                                <span class="text-[9px] font-bold px-2 py-0.5 rounded bg-indigo-950 text-indigo-400 border border-indigo-950">ID: ${cid.split('_')[1]}</span>
+                                <span class="text-[9px] font-bold px-2 py-0.5 rounded bg-indigo-950 text-indigo-400 border border-indigo-950">ID: ${cid === 'real_execution' ? 'Live' : cid}</span>
                             </div>
                             <div class="mt-4 flex items-baseline gap-2">
-                                <span class="text-2xl font-bold font-outfit ${returnColor}">${sign}\\$${m.total_pnl.toFixed(2)}</span>
+                                <span class="text-2xl font-bold font-outfit ${returnColor}">${sign}$${m.total_pnl.toFixed(2)}</span>
                                 <span class="text-xs font-semibold ${returnColor}">(${sign}${m.return_pct.toFixed(2)}%)</span>
                             </div>
                         </div>
@@ -1043,7 +1135,7 @@ async def serve_ui():
                     });
                     
                     chartDatasets.push({
-                        label: `Config ${cid.split('_')[1]}`,
+                        label: cid === 'real_execution' ? 'Live Simulation' : cid,
                         data: curveData,
                         borderColor: colors[i % colors.length],
                         backgroundColor: colors[i % colors.length] + '10',
@@ -1062,7 +1154,7 @@ async def serve_ui():
                 const pnlSign = maxNetPnl >= 0 ? '+' : '';
                 const pnlColor = maxNetPnl >= 0 ? 'text-emerald-400' : 'text-rose-400';
                 const pnlEl = document.getElementById('best-net-pnl');
-                pnlEl.textContent = `${pnlSign}\\\$${maxNetPnl.toFixed(2)}`;
+                pnlEl.textContent = `${pnlSign}$${maxNetPnl.toFixed(2)}`;
                 pnlEl.className = `text-3xl font-bold font-outfit mt-1 ${pnlColor}`;
 
                 // Update Chart
@@ -1084,11 +1176,11 @@ async def serve_ui():
                         const row = `
                         <tr class="hover:bg-indigo-950/10">
                             <td class="py-3 font-semibold text-xs text-slate-400">${timestampStr}</td>
-                            <td class="py-3 font-semibold text-xs text-indigo-300">${engineName.split(' ')[0]} ${engineName.includes('(') ? engineName.substring(engineName.indexOf('(')) : ''}</td>
+                            <td class="py-3 font-semibold text-xs text-indigo-300">${cid === 'real_execution' ? 'Live' : engineName}</td>
                             <td class="py-3 font-mono text-xs">${p.market_id}</td>
                             <td class="py-3 text-xs"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${p.outcome === 'UP' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400'}">${p.outcome}</span></td>
-                            <td class="py-3 font-mono text-xs">\\$${p.fill_price.toFixed(4)}</td>
-                            <td class="py-3 font-mono text-xs">\\$${p.size.toFixed(2)}</td>
+                            <td class="py-3 font-mono text-xs">$${p.fill_price.toFixed(4)}</td>
+                            <td class="py-3 font-mono text-xs">$${p.size.toFixed(2)}</td>
                         </tr>
                         `;
                         posBody.insertAdjacentHTML('beforeend', row);
@@ -1127,11 +1219,11 @@ async def serve_ui():
                     const row = `
                     <tr class="hover:bg-indigo-950/10">
                         <td class="py-3 font-semibold text-xs text-slate-400">${timestampStr}</td>
-                        <td class="py-3 font-semibold text-xs text-indigo-300">${h.engineName.split(' ')[0]} ${h.engineName.includes('(') ? h.engineName.substring(h.engineName.indexOf('(')) : ''}</td>
+                        <td class="py-3 font-semibold text-xs text-indigo-300">${h.engineName === 'Live Execution Simulation' ? 'Live' : h.engineName}</td>
                         <td class="py-3 font-mono text-xs">${h.market_id}</td>
                         <td class="py-3 text-xs"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${h.outcome === 'UP' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400'}">${h.outcome}</span></td>
                         <td class="py-3 text-xs"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${h.won ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'}">${h.won ? 'WIN' : 'LOSS'}</span></td>
-                        <td class="py-3 font-mono text-xs font-bold ${pnlColor}">${pnlSign}\\$${h.pnl.toFixed(2)}</td>
+                        <td class="py-3 font-mono text-xs font-bold ${pnlColor}">${pnlSign}$${h.pnl.toFixed(2)}</td>
                     </tr>
                     `;
                     histBody.insertAdjacentHTML('beforeend', row);
@@ -1152,7 +1244,7 @@ async def serve_ui():
                         
                         let evalHtml = '<div class="flex flex-col gap-1 text-[11px]">';
                         for (const [cid, evalInfo] of Object.entries(s.evaluations)) {
-                            const configNum = cid.split('_')[1];
+                            const configLabel = cid === 'real_execution' ? 'Live' : cid;
                             const decision = evalInfo.decision;
                             let bgClass = 'bg-slate-900/60 text-slate-400 border border-slate-900/50';
                             if (decision.includes('Opened')) {
@@ -1163,7 +1255,7 @@ async def serve_ui():
                             
                             evalHtml += `
                             <div class="flex items-center gap-1.5 justify-between">
-                                <span class="text-slate-400 font-medium">Config ${configNum}:</span>
+                                <span class="text-slate-400 font-medium">${configLabel}:</span>
                                 <span class="px-1.5 py-0.5 rounded text-[10px] ${bgClass} truncate max-w-[200px]" title="${decision}">${decision}</span>
                             </div>
                             `;
@@ -1176,7 +1268,7 @@ async def serve_ui():
                             <td class="py-3 font-mono text-xs text-indigo-200">${s.market_id}</td>
                             <td class="py-3 text-center font-mono text-xs font-semibold ${s.probability_up >= 0.5 ? 'text-emerald-400' : 'text-rose-400'}">${(s.probability_up * 100).toFixed(1)}%</td>
                             <td class="py-3 text-center font-mono text-xs">${(s.confidence * 100).toFixed(1)}%</td>
-                            <td class="py-3 text-center font-mono text-xs">\\$${s.current_price.toFixed(4)}</td>
+                            <td class="py-3 text-center font-mono text-xs">$${s.current_price.toFixed(4)}</td>
                             <td class="py-3">${evalHtml}</td>
                         </tr>
                         `;

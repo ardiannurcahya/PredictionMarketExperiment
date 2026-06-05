@@ -339,7 +339,7 @@ def test_is_market_in_active_window_30s_safety(mock_get, mock_gamma_response):
         mock_datetime.fromisoformat = datetime.fromisoformat
         mock_datetime.fromtimestamp = datetime.fromtimestamp
 
-        is_active = is_market_in_active_window("market-123", "5m")
+        is_active = is_market_in_active_window("market-123", "5m", min_remaining_seconds=30)
         assert is_active is False
 
 
@@ -360,7 +360,7 @@ def test_is_market_in_active_window_30s_safety_passes(mock_get, mock_gamma_respo
         mock_datetime.fromisoformat = datetime.fromisoformat
         mock_datetime.fromtimestamp = datetime.fromtimestamp
 
-        is_active = is_market_in_active_window("market-123", "5m")
+        is_active = is_market_in_active_window("market-123", "5m", min_remaining_seconds=30)
         assert is_active is True
 
 
@@ -381,7 +381,8 @@ def test_is_market_in_active_window_accepts_closed_market_within_grace(mock_get,
     tz_kst = ZoneInfo("Asia/Seoul")
     mock_now = datetime(2026, 6, 5, 10, 35, 5, tzinfo=tz_kst)
 
-    with patch("src.executor.datetime") as mock_datetime:
+    with patch("src.executor.datetime") as mock_datetime, \
+         patch("src.executor.ALLOW_POST_WINDOW_ENTRY", True):
         mock_datetime.now.return_value = mock_now
         mock_datetime.fromisoformat = datetime.fromisoformat
         mock_datetime.fromtimestamp = datetime.fromtimestamp
@@ -404,6 +405,28 @@ def test_is_market_in_active_window_rejects_stale_closed_market(mock_get, mock_g
     # which exceeds POST_END_GRACE_SECONDS (default 10s).
     tz_kst = ZoneInfo("Asia/Seoul")
     mock_now = datetime(2026, 6, 5, 10, 35, 20, tzinfo=tz_kst)
+
+    with patch("src.executor.datetime") as mock_datetime, \
+         patch("src.executor.ALLOW_POST_WINDOW_ENTRY", True):
+        mock_datetime.now.return_value = mock_now
+        mock_datetime.fromisoformat = datetime.fromisoformat
+        mock_datetime.fromtimestamp = datetime.fromtimestamp
+
+        is_active = is_market_in_active_window("market-123", "5m")
+        assert is_active is False
+
+
+@patch("requests.get")
+def test_is_market_in_active_window_rejects_pre_window_insufficient_elapsed(mock_get, mock_gamma_response):
+    """A market that started less than MIN_ELAPSED_SECONDS (default 30) ago must be rejected."""
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = mock_gamma_response
+    mock_get.return_value = mock_resp
+
+    # startDate is 10:30:00 KST. Set time to 10:30:15 KST -> only 15 seconds elapsed (below 30s threshold).
+    tz_kst = ZoneInfo("Asia/Seoul")
+    mock_now = datetime(2026, 6, 5, 10, 30, 15, tzinfo=tz_kst)
 
     with patch("src.executor.datetime") as mock_datetime:
         mock_datetime.now.return_value = mock_now

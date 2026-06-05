@@ -1,0 +1,23 @@
+{
+  "total_pnl":486257.3698102665,
+  "avg_pnl":136.1302827016,
+  "max_pnl":8814.804223912,
+  "min_pnl":-191.2770959688,
+  "winning_trades":670,
+  "losing_trades":2902,
+  "win_rate":0.1875699888,
+  "avg_win":1238.3675482961,
+  "avg_loss":-118.3490308574,
+  "max_drawdown":0.0457324552,
+  "sharpe_ratio":3.1732779172,
+  "sortino_ratio":360.6639038042,
+  "calmar_ratio":3.0114725377,
+  "volatility":0.0434005582,
+  "downside_volatility":0.000381857,
+  "profit_factor":2.4158070893,
+  "expectancy":136.1302827016,
+  "timeframe":"5m",
+  "initial_capital":10000.0,
+  "final_equity":496257.369810266,
+  "return_pct":4862.5736981027
+}

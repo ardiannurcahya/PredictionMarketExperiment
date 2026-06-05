@@ -66,12 +66,12 @@ def _make_features_df(
     return df
 
 
-def _make_builder(labels_df: pd.DataFrame, features_df: pd.DataFrame) -> DatasetBuilder:
+def _make_builder(labels_df: pd.DataFrame, features_df: pd.DataFrame, config: Config = None) -> DatasetBuilder:
     """Create a DatasetBuilder with a mocked fetcher."""
     fetcher = MagicMock()
     fetcher.fetch_labels.return_value = labels_df
     fetcher.fetch_features_eav.return_value = features_df
-    cfg = Config()
+    cfg = config or Config()
     return DatasetBuilder(fetcher, cfg)
 
 
@@ -557,3 +557,52 @@ def test_build_dataset_backfills_from_raw_history_when_eav_missing(monkeypatch):
     assert not df.empty
     assert set(df["outcome"]) == {"UP", "DOWN"}
     assert list(builder.to_training_frame(df).columns) == FEATURE_NAMES + ["label"]
+
+
+def test_pre_window_filtering_limits_features():
+    """If pre_window_offset_seconds is set, features must be strictly before market_start - offset."""
+    labels = pd.DataFrame(
+        {
+            "market_id": ["m001"],
+            "timeframe": ["5m"],
+            "market_start": [pd.Timestamp("2024-01-01 12:00:00")],
+            "market_end": [pd.Timestamp("2024-01-01 12:05:00")],
+            "btc_price_open": [50000.0],
+            "btc_price_close": [50100.0],
+            "label": [1],
+        }
+    )
+
+    # We have two snapshots:
+    # 1. 12 minutes before market start (11:48:00)
+    # 2. 5 minutes before market start (11:55:00)
+    # With pre_window_offset_seconds = 600 (10 minutes), the snapshot at 11:55:00
+    # is excluded, and the snapshot at 11:48:00 should be selected.
+    features = pd.DataFrame(
+        {
+            "as_of": [
+                pd.Timestamp("2024-01-01 11:48:00"),
+                pd.Timestamp("2024-01-01 11:48:00"),
+                pd.Timestamp("2024-01-01 11:55:00"),
+                pd.Timestamp("2024-01-01 11:55:00"),
+            ],
+            "market_id": ["m001", "m001", "m001", "m001"],
+            "outcome": ["UP", "DOWN", "UP", "DOWN"],
+            "timeframe": ["5m", "5m", "5m", "5m"],
+            "feature_name": ["odds_level", "odds_level", "odds_level", "odds_level"],
+            "feature_value": [0.55, 0.45, 0.60, 0.40],
+            "feature_version": ["v1", "v1", "v1", "v1"],
+            "feature_group": ["odds", "odds", "odds", "odds"],
+        }
+    )
+
+    config = Config()
+    config.dataset.pre_window_offset_seconds = 600
+    config.dataset.min_feature_fill_ratio = 0.0
+
+    builder = _make_builder(labels, features, config=config)
+    df = builder.build_dataset("5m")
+
+    assert not df.empty
+    assert len(df) == 2
+    assert (pd.to_datetime(df["timestamp"]) == pd.Timestamp("2024-01-01 11:48:00")).all()

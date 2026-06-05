@@ -184,58 +184,62 @@ services:
     networks:
       - polymarket-net
 
-  # # Paper Trading - Simulation & Real-time dashboard
-  # paper-trading:
-  #   build:
-  #     context: ./paper-trading
-  #     dockerfile: Dockerfile
-  #   container_name: polymarket-paper-trading
-  #   ports:
-  #     - "8000:8000"
-  #   environment:
-  #     - REDIS_URL=redis://redis:6379
-  #     - CLICKHOUSE_URL=http://clickhouse:8123
-  #     - LOG_LEVEL=info
-  #   depends_on:
-  #     redis:
-  #       condition: service_healthy
-  #     clickhouse:
-  #       condition: service_healthy
-  #   healthcheck:
-  #     test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
-  #     interval: 30s
-  #     timeout: 10s
-  #     retries: 3
-  #     start_period: 10s
-  #   restart: unless-stopped
-  #   volumes:
-  #     - ./paper-trading/data:/app/data
-  #   networks:
-  #     - polymarket-net
-
-  # Live Execution Engine - Submits live trades to Polymarket CLOB
-  execution-engine:
+  # Paper Trading - Simulation & Real-time dashboard
+  paper-trading:
     build:
-      context: ./execution-engine
+      context: ./paper-trading
       dockerfile: Dockerfile
-    container_name: polymarket-execution-engine
-    env_file:
-      - .env
+    container_name: polymarket-paper-trading
+    ports:
+      - "8000:8000"
     environment:
       - REDIS_URL=redis://redis:6379
-      - INFERENCE_URL=http://inference-service:9102/predict
+      - CLICKHOUSE_URL=http://clickhouse:8123
+      - LOG_LEVEL=info
+      - MIN_REMAINING_SECONDS=60
+      - MIN_ELAPSED_SECONDS=30
+      - ALLOW_POST_WINDOW_ENTRY=false
       - GAMMA_API_URL=https://gamma-api.polymarket.com
-      - POLYMARKET_CLOB_URL=https://clob.polymarket.com
-      - POSITION_SIZE_PCT=0.01
-      - CONFIDENCE_THRESHOLD=0.60
     depends_on:
       redis:
         condition: service_healthy
-      inference-service:
+      clickhouse:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
     restart: unless-stopped
+    volumes:
+      - ./paper-trading/data:/app/data
     networks:
       - polymarket-net
+
+  # Live Execution Engine - Submits live trades to Polymarket CLOB
+  # execution-engine:
+  #   build:
+  #     context: ./execution-engine
+  #     dockerfile: Dockerfile
+  #   container_name: polymarket-execution-engine
+  #   env_file:
+  #     - .env
+  #   environment:
+  #     - REDIS_URL=redis://redis:6379
+  #     - INFERENCE_URL=http://inference-service:9102/predict
+  #     - GAMMA_API_URL=https://gamma-api.polymarket.com
+  #     - POLYMARKET_CLOB_URL=https://clob.polymarket.com
+  #     - POSITION_SIZE_PCT=0.01
+  #     - CONFIDENCE_THRESHOLD=0.60
+  #   depends_on:
+  #     redis:
+  #       condition: service_healthy
+  #     inference-service:
+  #       condition: service_healthy
+  #   restart: unless-stopped
+  #   networks:
+  #     - polymarket-net
 
 volumes:
   redis_data:

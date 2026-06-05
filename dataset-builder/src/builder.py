@@ -388,14 +388,22 @@ class DatasetBuilder:
           6. Filter samples with feature_fill_ratio below threshold.
           7. Join with full label metadata; compute per-outcome labels.
         """
-        # Step 1: join with market_end for the leakage boundary
-        label_bounds = labels_df[["market_id", "timeframe", "market_end"]].drop_duplicates(
+        # Step 1: join with market bounds for the leakage and pre-window boundaries
+        label_bounds = labels_df[["market_id", "timeframe", "market_start", "market_end"]].drop_duplicates(
             subset=["market_id", "timeframe"]
         )
         merged = features_df.merge(label_bounds, on=["market_id", "timeframe"], how="inner")
 
-        # Step 2: strict no-future-leakage filter
-        merged = merged.loc[merged["as_of"] < merged["market_end"]].copy()
+        # Step 2: strict no-future-leakage filter with optional gap period or pre-window offset
+        if self.config.dataset.pre_window_offset_seconds > 0:
+            offset_delta = pd.Timedelta(seconds=self.config.dataset.pre_window_offset_seconds)
+            # Take snapshots that are at least pre_window_offset_seconds before the market starts
+            merged = merged.loc[merged["as_of"] <= merged["market_start"] - offset_delta].copy()
+        elif self.config.dataset.gap_seconds > 0:
+            gap_delta = pd.Timedelta(seconds=self.config.dataset.gap_seconds)
+            merged = merged.loc[merged["as_of"] <= merged["market_end"] - gap_delta].copy()
+        else:
+            merged = merged.loc[merged["as_of"] < merged["market_end"]].copy()
         if merged.empty:
             logger.warning("No pre-resolution features found after leakage filter")
             return pd.DataFrame()
@@ -403,7 +411,7 @@ class DatasetBuilder:
         # Step 3: keep only the latest snapshot per (market_id, outcome, timeframe)
         group_keys = ["market_id", "outcome", "timeframe"]
         max_as_of = merged.groupby(group_keys)["as_of"].transform("max")
-        last = merged.loc[merged["as_of"] == max_as_of].drop(columns=["market_end"])
+        last = merged.loc[merged["as_of"] == max_as_of].drop(columns=["market_start", "market_end"])
 
         # Step 4: pivot EAV → wide
         try:

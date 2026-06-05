@@ -42,6 +42,7 @@ class CandleAggregator:
             "errors": 0,
             "start_time": None,
         }
+        self.last_active_publish_time = 0.0
 
     def start(self) -> None:
         """Start the candle aggregator."""
@@ -143,6 +144,15 @@ class CandleAggregator:
                     self._check_stale_candles()
                     # Check if we need to flush to ClickHouse
                     self.clickhouse_writer.check_and_flush()
+                    
+                    # Periodically publish active/in-progress candles (Option A)
+                    import time as time_lib
+                    if time_lib.time() - self.last_active_publish_time >= 10:
+                        self.last_active_publish_time = time_lib.time()
+                        active_candles = list(self.ohlcv_generator.active_candles.values())
+                        if active_candles:
+                            logger.info("Publishing active/in-progress candles (idle)", count=len(active_candles))
+                            self._publish_candles(active_candles)
                     continue
                 
                 msg_count = sum(len(msgs) for _, msgs in messages)
@@ -171,6 +181,15 @@ class CandleAggregator:
                 
                 # Check if we need to flush to ClickHouse
                 self.clickhouse_writer.check_and_flush()
+                
+                # Periodically publish active/in-progress candles (Option A)
+                import time as time_lib
+                if time_lib.time() - self.last_active_publish_time >= 10:
+                    self.last_active_publish_time = time_lib.time()
+                    active_candles = list(self.ohlcv_generator.active_candles.values())
+                    if active_candles:
+                        logger.info("Publishing active/in-progress candles", count=len(active_candles))
+                        self._publish_candles(active_candles)
                 
             except redis.exceptions.ConnectionError as e:
                 logger.error("Redis connection error", error=str(e))
