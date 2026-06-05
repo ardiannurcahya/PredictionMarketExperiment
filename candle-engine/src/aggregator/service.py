@@ -251,6 +251,14 @@ class CandleAggregator:
             self._publish_candles(completed_candles)
             self.clickhouse_writer.write_candles(completed_candles)
             self.metrics["candles_generated"] += len(completed_candles)
+        else:
+            # Publish active/in-progress candles immediately for real-time tracking
+            active_for_market = [
+                c for c in self.ohlcv_generator.active_candles.values()
+                if c.market_id == trade.market_id and c.outcome == trade.outcome
+            ]
+            if active_for_market:
+                self._publish_candles(active_for_market)
 
         self.metrics["trades_processed"] += 1
 
@@ -282,6 +290,14 @@ class CandleAggregator:
             self._publish_candles(completed_candles)
             self.clickhouse_writer.write_candles(completed_candles)
             self.metrics["candles_generated"] += len(completed_candles)
+        else:
+            # Publish active/in-progress candles immediately for real-time tracking
+            active_for_market = [
+                c for c in self.ohlcv_generator.active_candles.values()
+                if c.market_id == orderbook.market_id and c.outcome == orderbook.outcome
+            ]
+            if active_for_market:
+                self._publish_candles(active_for_market)
 
         self.metrics["orderbooks_processed"] += 1
 

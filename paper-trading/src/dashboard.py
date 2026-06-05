@@ -23,6 +23,9 @@ trackers: dict[str, PositionTracker] = {}
 # Audit log for evaluated prediction signals (stores both skipped and traded signals)
 signal_logs: list[dict] = []
 
+# Latest market prices dictionary to compute real-time unrealized PnL
+latest_market_prices: dict[str, float] = {}
+
 
 def save_state():
     """Serialize and save the current state of engines, trackers, and signal logs to disk atomically."""
@@ -214,18 +217,14 @@ def record_and_evaluate_signal(market_id: str, probability_up: float, confidence
         # Pre-evaluate for logging purposes
         if confidence < 0.5:
             reason = "Skipped: Confidence < 0.5"
+        elif any(p.market_id == market_id for p in engine.positions.values()):
+            # Market-wide block: any existing position on this market prevents new entries
+            existing_outcome = next(p.outcome for p in engine.positions.values() if p.market_id == market_id)
+            reason = f"Skipped: Position already open for this market ({existing_outcome})"
         elif probability_up >= engine.confidence_threshold:
-            # Check if duplicate
-            if any(p.market_id == market_id and p.outcome == "UP" for p in engine.positions.values()):
-                reason = "Skipped: UP Position already open"
-            else:
-                reason = "BUY_YES (Trade Opened)"
+            reason = "BUY_YES (Trade Opened)"
         elif probability_up <= (1.0 - engine.confidence_threshold):
-            # Check if duplicate
-            if any(p.market_id == market_id and p.outcome == "DOWN" for p in engine.positions.values()):
-                reason = "Skipped: DOWN Position already open"
-            else:
-                reason = "BUY_NO (Trade Opened)"
+            reason = "BUY_NO (Trade Opened)"
         else:
             reason = f"No Trade: Prob {probability_up*100:.1f}% inside filter"
             
@@ -407,12 +406,64 @@ def is_market_in_active_window(market_id: str, candle_timeframe: str) -> bool:
         return False
 
 
-async def run_prediction_bridge():
-    """Listens to the market:candles stream to trigger prediction and forward signal to paper trading"""
-    import os
-    import redis
+def fetch_polymarket_price(market_id: str) -> Optional[float]:
+    """Fetch the current UP share price from Polymarket CLOB API for the given market.
+    Returns the best-ask price for the UP outcome, or None on failure."""
     import urllib.request
-    import urllib.parse
+    import json
+    import os
+    
+    gamma_api_url = os.getenv("GAMMA_API_URL", "https://gamma-api.polymarket.com")
+    url = f"{gamma_api_url}/markets/{market_id}"
+    
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            if resp.status != 200:
+                return None
+            data = json.loads(resp.read().decode())
+        
+        # Try to extract the price from clobTokenIds and outcomePrices
+        outcome_prices_str = data.get("outcomePrices")
+        if outcome_prices_str:
+            try:
+                prices = json.loads(outcome_prices_str) if isinstance(outcome_prices_str, str) else outcome_prices_str
+                if isinstance(prices, list) and len(prices) >= 1:
+                    price_up = float(prices[0])
+                    if 0.0 < price_up < 1.0:
+                        return price_up
+            except (ValueError, TypeError, json.JSONDecodeError):
+                pass
+        
+        # Fallback: try bestAsk
+        best_ask = data.get("bestAsk")
+        if best_ask:
+            try:
+                return float(best_ask)
+            except (ValueError, TypeError):
+                pass
+                
+        return None
+    except Exception as e:
+        logger.debug("Failed to fetch Polymarket price", market_id=market_id, error=str(e))
+        return None
+
+
+def make_prediction_request(url, data_bytes):
+    import urllib.request
+    req = urllib.request.Request(
+        url,
+        data=data_bytes,
+        headers={"Content-Type": "application/json"}
+    )
+    with urllib.request.urlopen(req, timeout=5) as resp:
+        return resp.read().decode()
+
+
+async def run_prediction_bridge():
+    """Listens to the market:features stream to trigger prediction and forward signal to paper trading"""
+    import os
+    import redis.asyncio as aioredis
     import json
     import asyncio
 
@@ -423,21 +474,21 @@ async def run_prediction_bridge():
 
     while True:
         try:
-            r = redis.from_url(redis_url, decode_responses=True)
-            r.ping()
+            r = aioredis.from_url(redis_url, decode_responses=True)
+            await r.ping()
             
-            stream_name = "market:candles"
+            stream_name = "market:features"
             
             # Ensure the stream exists or create it
-            if not r.exists(stream_name):
-                r.xadd(stream_name, {"dummy": "init"}, maxlen=1)
+            if not await r.exists(stream_name):
+                await r.xadd(stream_name, {"dummy": "init"}, maxlen=1)
                 
             last_id = "$"
             
-            logger.info("Connected to Redis in prediction bridge. Waiting for candle events...")
+            logger.info("Connected to Redis in prediction bridge. Waiting for feature events...")
             
             while True:
-                response = r.xread({stream_name: last_id}, count=10, block=2000)
+                response = await r.xread({stream_name: last_id}, count=10, block=2000)
                 if not response:
                     await asyncio.sleep(0.1)
                     continue
@@ -450,37 +501,42 @@ async def run_prediction_bridge():
                             continue
                             
                         timeframe = payload.get("timeframe")
-                        is_complete = payload.get("is_complete")
                         
                         if timeframe != "5m":
                             continue
                             
+                        outcome = payload.get("outcome", "UP")
+                        if outcome != "UP":
+                            continue
+                            
                         market_id = payload.get("market_id")
-                        close_odds = float(payload.get("close_odds", 0.5))
+                        stream_price = float(payload.get("price", 0.5))
+                        
+                        # Fetch real-time price from Polymarket CLOB API
+                        loop = asyncio.get_running_loop()
+                        live_price = await loop.run_in_executor(
+                            None, fetch_polymarket_price, market_id
+                        )
+                        price = live_price if live_price is not None else stream_price
+                        
+                        # Store latest price for real-time portfolio tracking
+                        latest_market_prices[market_id] = price
                         
                         if not is_market_in_active_window(market_id, timeframe):
                             continue
                             
-                        logger.info("5m candle detected, triggering inference", market_id=market_id, close_odds=close_odds, is_complete=is_complete)
-                        
-                        # Wait a short delay to allow the feature computer to compute features
-                        await asyncio.sleep(1.5)
+                        logger.info("5m features calculated, triggering inference instantly", market_id=market_id, price=price, outcome=outcome)
                         
                         try:
                             req_data = json.dumps({
                                 "market_id": market_id,
                                 "timeframe": "5m",
-                                "outcome": "UP"
+                                "outcome": outcome
                             }).encode("utf-8")
                             
-                            req = urllib.request.Request(
-                                inference_url,
-                                data=req_data,
-                                headers={"Content-Type": "application/json"}
-                            )
-                            
-                            with urllib.request.urlopen(req, timeout=5) as resp:
-                                pred_res = json.loads(resp.read().decode())
+                            loop = asyncio.get_running_loop()
+                            resp_body = await loop.run_in_executor(None, make_prediction_request, inference_url, req_data)
+                            pred_res = json.loads(resp_body)
                                 
                             probability_up = float(pred_res.get("probability_up", 0.5))
                             confidence = float(pred_res.get("confidence", 0.0))
@@ -493,12 +549,15 @@ async def run_prediction_bridge():
                                 market_id=market_id,
                                 probability_up=probability_up,
                                 confidence=confidence,
-                                current_price=close_odds,
+                                current_price=price,
                                 orderbook=None
                             )
                                     
                         except Exception as e:
                             logger.error("Failed to run prediction via bridge", market_id=market_id, error=str(e))
+                
+                # Yield control to the event loop after processing a batch of messages
+                await asyncio.sleep(0)
                             
         except Exception as e:
             logger.error("Redis connection error in prediction bridge, retrying in 5s", error=str(e))
@@ -652,10 +711,55 @@ async def get_metrics():
 
 @app.get("/api/positions")
 async def get_all_positions():
-    """Retrieve all open positions across configurations"""
+    """Retrieve all open positions enriched with real-time price & PnL"""
+    import asyncio
+    
     res = {}
+    
+    # Collect all unique open market IDs to batch-fetch prices
+    open_market_ids = set()
+    for tracker in trackers.values():
+        for pos in tracker.get_open_positions().values():
+            open_market_ids.add(pos.get("market_id"))
+    
+    # Fetch live prices for all open markets in parallel
+    if open_market_ids:
+        loop = asyncio.get_running_loop()
+        price_tasks = {
+            mid: loop.run_in_executor(None, fetch_polymarket_price, mid)
+            for mid in open_market_ids
+        }
+        for mid, task in price_tasks.items():
+            try:
+                live_price = await task
+                if live_price is not None:
+                    latest_market_prices[mid] = live_price
+            except Exception:
+                pass
+    
     for cid, tracker in trackers.items():
-        res[cid] = tracker.get_open_positions()
+        open_positions = {}
+        for pid, pos in tracker.get_open_positions().items():
+            pos_copy = pos.copy()
+            market_id = pos.get("market_id")
+            outcome = pos.get("outcome")
+            
+            # Get latest price — UP is the stored price, DOWN is 1 - UP
+            up_price = latest_market_prices.get(market_id, pos.get("fill_price"))
+            if outcome == "DOWN":
+                cur_price = 1.0 - up_price
+            else:
+                cur_price = up_price
+                
+            pos_copy["current_price"] = cur_price
+            
+            # Calculate unrealized PnL
+            shares = pos.get("shares", 0.0)
+            fill_price = pos.get("fill_price", 0.5)
+            pos_copy["unrealized_pnl"] = shares * (cur_price - fill_price)
+            
+            open_positions[pid] = pos_copy
+        res[cid] = open_positions
     return res
 
 
@@ -875,12 +979,15 @@ async def serve_ui():
                         <table class="w-full text-left border-collapse">
                             <thead>
                                 <tr class="text-xs font-bold uppercase text-slate-400 border-b border-indigo-950/80">
-                                    <th class="pb-3 w-[15%]">Time</th>
+                                    <th class="pb-3 w-[12%]">Time</th>
                                     <th class="pb-3">Config</th>
                                     <th class="pb-3">Market ID</th>
                                     <th class="pb-3">Outcome</th>
                                     <th class="pb-3">Fill Price</th>
+                                    <th class="pb-3">Shares</th>
+                                    <th class="pb-3">Cur Price</th>
                                     <th class="pb-3">Size</th>
+                                    <th class="pb-3">Unrealized</th>
                                 </tr>
                             </thead>
                             <tbody id="open-positions-body" class="text-sm divide-y divide-indigo-950/40">
@@ -1173,6 +1280,10 @@ async def serve_ui():
                     for (const [pid, p] of Object.entries(posDict)) {
                         totalOpenCount++;
                         const timestampStr = formatJakartaTime(p.entry_time);
+                        const unrealizedPnl = p.unrealized_pnl || 0.0;
+                        const pnlColor = unrealizedPnl >= 0 ? 'text-emerald-400' : 'text-rose-400';
+                        const pnlSign = unrealizedPnl >= 0 ? '+' : '';
+                        
                         const row = `
                         <tr class="hover:bg-indigo-950/10">
                             <td class="py-3 font-semibold text-xs text-slate-400">${timestampStr}</td>
@@ -1180,7 +1291,10 @@ async def serve_ui():
                             <td class="py-3 font-mono text-xs">${p.market_id}</td>
                             <td class="py-3 text-xs"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${p.outcome === 'UP' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400'}">${p.outcome}</span></td>
                             <td class="py-3 font-mono text-xs">$${p.fill_price.toFixed(4)}</td>
+                            <td class="py-3 font-mono text-xs">${(p.shares || 0.0).toFixed(2)}</td>
+                            <td class="py-3 font-mono text-xs">$${(p.current_price || p.fill_price).toFixed(4)}</td>
                             <td class="py-3 font-mono text-xs">$${p.size.toFixed(2)}</td>
+                            <td class="py-3 font-mono text-xs font-bold ${pnlColor}">${pnlSign}$${unrealizedPnl.toFixed(2)}</td>
                         </tr>
                         `;
                         posBody.insertAdjacentHTML('beforeend', row);
@@ -1189,7 +1303,7 @@ async def serve_ui():
                 
                 document.getElementById('open-positions-count').textContent = `${totalOpenCount} Active`;
                 if (totalOpenCount === 0) {
-                    posBody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-500 text-xs">No active positions currently open</td></tr>';
+                    posBody.innerHTML = '<tr><td colspan="9" class="py-6 text-center text-slate-500 text-xs">No active positions currently open</td></tr>';
                 }
 
                 // Update Trade History

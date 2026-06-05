@@ -56,7 +56,7 @@ func ToFloat64(v interface{}) float64 {
 	}
 }
 
-func ParseTrade(marketID, outcome, tradeID string, price, size float64, side string) *TradeEvent {
+func ParseTrade(marketID, outcome, tradeID string, price, size float64, side string, timestamp time.Time) *TradeEvent {
 	return &TradeEvent{
 		MarketID:  marketID,
 		Outcome:   outcome,
@@ -64,11 +64,11 @@ func ParseTrade(marketID, outcome, tradeID string, price, size float64, side str
 		Size:      size,
 		Side:      side,
 		TradeID:   tradeID,
-		Timestamp: time.Now().UTC(),
+		Timestamp: timestamp,
 	}
 }
 
-func ParseOrderbook(marketID, outcome string, bestBid, bestAsk, bidSize, askSize float64) *OrderbookEvent {
+func ParseOrderbook(marketID, outcome string, bestBid, bestAsk, bidSize, askSize float64, timestamp time.Time) *OrderbookEvent {
 	midpoint := (bestBid + bestAsk) / 2
 	spread := bestAsk - bestBid
 
@@ -81,7 +81,7 @@ func ParseOrderbook(marketID, outcome string, bestBid, bestAsk, bidSize, askSize
 		AskSize:   askSize,
 		Midpoint:  midpoint,
 		Spread:    spread,
-		Timestamp: time.Now().UTC(),
+		Timestamp: timestamp,
 	}
 }
 

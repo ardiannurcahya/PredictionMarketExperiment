@@ -1,91 +1,17 @@
 {
   "engines": {
     "real_execution": {
-      "capital": 12.43212138982554,
-      "trade_history": [
-        {
-          "id": "2433316_DOWN_1780630551",
-          "market_id": "2433316",
-          "outcome": "DOWN",
-          "entry_price_raw": 0.17,
-          "fill_price": 0.170525,
-          "exit_price": 1.0,
-          "size": 0.5,
-          "shares": 2.9321213898255385,
-          "pnl": 2.4321213898255385,
-          "won": true,
-          "timestamp": "2026-06-05T03:43:16.288661"
-        }
-      ],
+      "capital": 10.0,
+      "trade_history": [],
       "equity_curve": [
         {
-          "timestamp": "2026-06-05T03:29:08.662585",
+          "timestamp": "2026-06-05T06:18:00",
           "capital": 10.0
-        },
-        {
-          "timestamp": "2026-06-05T03:43:16.288661",
-          "capital": 12.43212138982554
         }
       ],
       "positions": [],
-      "closed_positions": [
-        {
-          "id": "2433316_DOWN_1780630551",
-          "market_id": "2433316",
-          "outcome": "DOWN",
-          "side": "BUY",
-          "entry_price_raw": 0.17,
-          "fill_price": 0.170525,
-          "shares": 2.9321213898255385,
-          "size": 0.5,
-          "entry_time": "2026-06-05T03:35:51.441687",
-          "exit_price": 1.0,
-          "exit_time": "2026-06-05T03:43:16.288661",
-          "pnl": 2.4321213898255385,
-          "status": "CLOSED"
-        }
-      ]
+      "closed_positions": []
     }
   },
-  "signal_logs": [
-    {
-      "timestamp": "2026-06-05T03:45:36.527404",
-      "market_id": "2433333",
-      "probability_up": 0.6260771751403809,
-      "confidence": 0.2521543502807617,
-      "current_price": 0.5,
-      "evaluations": {
-        "real_execution": {
-          "engine_name": "Live Execution Simulation",
-          "decision": "Skipped: Confidence < 0.5"
-        }
-      }
-    },
-    {
-      "timestamp": "2026-06-05T03:40:47.264857",
-      "market_id": "2433327",
-      "probability_up": 0.6301288604736328,
-      "confidence": 0.2602577209472656,
-      "current_price": 0.7399999674399819,
-      "evaluations": {
-        "real_execution": {
-          "engine_name": "Live Execution Simulation",
-          "decision": "Skipped: Confidence < 0.5"
-        }
-      }
-    },
-    {
-      "timestamp": "2026-06-05T03:35:51.441651",
-      "market_id": "2433316",
-      "probability_up": 0.13527317345142365,
-      "confidence": 0.7294536530971527,
-      "current_price": 0.17,
-      "evaluations": {
-        "real_execution": {
-          "engine_name": "Live Execution Simulation",
-          "decision": "BUY_NO (Trade Opened)"
-        }
-      }
-    }
-  ]
+  "signal_logs": []
 }

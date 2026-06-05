@@ -213,7 +213,6 @@ func (c *GammaClient) GetBTCMarkets(ctx context.Context) ([]Market, error) {
 	}
 	patterns := []pattern{
 		{"5m", 300},
-		{"15m", 900},
 	}
 
 	var btcMarkets []Market

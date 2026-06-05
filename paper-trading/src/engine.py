@@ -78,7 +78,7 @@ class PaperTradingEngine:
         if probability_up >= self.confidence_threshold:
             return self._open_position(market_id, "UP", "BUY", current_price, orderbook)
         elif probability_up <= (1.0 - self.confidence_threshold):
-            return self._open_position(market_id, "DOWN", "BUY", current_price, orderbook)
+            return self._open_position(market_id, "DOWN", "BUY", 1.0 - current_price, orderbook)
         
         return None
 
@@ -93,8 +93,13 @@ class PaperTradingEngine:
         """Open a new paper position with fee and slippage simulation"""
         position_id = f"{market_id}_{outcome}_{int(time.time())}"
 
-        # Prevent duplicate positions for the same market outcome in this engine
-        if any(p.market_id == market_id and p.outcome == outcome for p in self.positions.values()):
+        # Prevent opening any position if this market already has an open position
+        # (blocks both duplicate same-outcome AND opposite-outcome self-hedging)
+        if any(p.market_id == market_id for p in self.positions.values()):
+            logger.info(
+                "Blocked: position already open for this market",
+                name=self.name, market_id=market_id, outcome=outcome
+            )
             return None
 
         # Calculate trade size (stake)
