@@ -26,6 +26,9 @@ signal_logs: list[dict] = []
 # Latest market prices dictionary to compute real-time unrealized PnL
 latest_market_prices: dict[str, float] = {}
 
+# Cache of market_id -> (up_token_id, down_token_id) from Gamma API clobTokenIds
+clob_token_ids_cache: dict[str, tuple[str, str]] = {}
+
 
 def save_state():
     """Serialize and save the current state of engines, trackers, and signal logs to disk atomically."""
@@ -196,9 +199,13 @@ def load_state():
         return False
 
 
-def record_and_evaluate_signal(market_id: str, probability_up: float, confidence: float, current_price: float, orderbook: Optional[dict] = None) -> list[dict]:
+def record_and_evaluate_signal(market_id: str, probability_up: float, confidence: float, current_price: float, orderbook: Optional[dict] = None, up_price: Optional[float] = None, down_price: Optional[float] = None) -> list[dict]:
     """Evaluate a prediction signal across all 6 engines, record decisions, and open matching positions."""
     global signal_logs
+    
+    # Resolve outcome-specific share prices
+    resolved_up_price = up_price if up_price is not None else current_price
+    resolved_down_price = down_price if down_price is not None else (1.0 - current_price)
     
     signal_record = {
         "timestamp": datetime.utcnow().isoformat(),
@@ -206,6 +213,8 @@ def record_and_evaluate_signal(market_id: str, probability_up: float, confidence
         "probability_up": probability_up,
         "confidence": confidence,
         "current_price": current_price,
+        "up_price": resolved_up_price,
+        "down_price": resolved_down_price,
         "evaluations": {}
     }
     
@@ -406,9 +415,10 @@ def is_market_in_active_window(market_id: str, candle_timeframe: str) -> bool:
         return False
 
 
-def fetch_polymarket_price(market_id: str) -> Optional[float]:
-    """Fetch the current UP share price from Polymarket CLOB API for the given market.
-    Returns the best-ask price for the UP outcome, or None on failure."""
+def fetch_polymarket_price(market_id: str) -> Optional[dict]:
+    """Fetch the current share prices from Polymarket Gamma API for the given market.
+    Returns a dict with: up_price, down_price, best_bid, best_ask.
+    Prices reflect the actual Polymarket order book, NOT always 0.50."""
     import urllib.request
     import json
     import os
@@ -423,30 +433,224 @@ def fetch_polymarket_price(market_id: str) -> Optional[float]:
                 return None
             data = json.loads(resp.read().decode())
         
-        # Try to extract the price from clobTokenIds and outcomePrices
+        result = {}
+        
+        # Extract UP/DOWN prices from outcomePrices ["UP_price", "DOWN_price"]
         outcome_prices_str = data.get("outcomePrices")
         if outcome_prices_str:
             try:
                 prices = json.loads(outcome_prices_str) if isinstance(outcome_prices_str, str) else outcome_prices_str
-                if isinstance(prices, list) and len(prices) >= 1:
-                    price_up = float(prices[0])
-                    if 0.0 < price_up < 1.0:
-                        return price_up
+                if isinstance(prices, list) and len(prices) >= 2:
+                    result["up_price"] = float(prices[0])
+                    result["down_price"] = float(prices[1])
             except (ValueError, TypeError, json.JSONDecodeError):
                 pass
         
-        # Fallback: try bestAsk
+        # Extract best bid/ask from the CLOB order book
+        best_bid = data.get("bestBid")
         best_ask = data.get("bestAsk")
-        if best_ask:
+        if best_bid is not None:
             try:
-                return float(best_ask)
+                result["best_bid"] = float(best_bid)
             except (ValueError, TypeError):
                 pass
+        if best_ask is not None:
+            try:
+                result["best_ask"] = float(best_ask)
+            except (ValueError, TypeError):
+                pass
+        
+        if result.get("up_price") or result.get("best_ask"):
+            return result
                 
         return None
     except Exception as e:
         logger.debug("Failed to fetch Polymarket price", market_id=market_id, error=str(e))
         return None
+
+
+def fetch_market_data_combined(market_id: str) -> Optional[dict]:
+    """Fetch market data from Gamma API once, returning both price info AND
+    active-window validation fields. This avoids the duplicate API call that
+    fetch_polymarket_price + is_market_in_active_window used to make."""
+    import urllib.request
+    import json
+    import os
+    
+    gamma_api_url = os.getenv("GAMMA_API_URL", "https://gamma-api.polymarket.com")
+    url = f"{gamma_api_url}/markets/{market_id}"
+    
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            if resp.status != 200:
+                return None
+            data = json.loads(resp.read().decode())
+        
+        result = {"_raw": data}
+        
+        # Extract UP/DOWN prices from outcomePrices
+        outcome_prices_str = data.get("outcomePrices")
+        if outcome_prices_str:
+            try:
+                prices = json.loads(outcome_prices_str) if isinstance(outcome_prices_str, str) else outcome_prices_str
+                if isinstance(prices, list) and len(prices) >= 2:
+                    result["up_price"] = float(prices[0])
+                    result["down_price"] = float(prices[1])
+            except (ValueError, TypeError, json.JSONDecodeError):
+                pass
+        
+        # Extract best bid/ask
+        best_bid = data.get("bestBid")
+        best_ask = data.get("bestAsk")
+        if best_bid is not None:
+            try:
+                result["best_bid"] = float(best_bid)
+            except (ValueError, TypeError):
+                pass
+        if best_ask is not None:
+            try:
+                result["best_ask"] = float(best_ask)
+            except (ValueError, TypeError):
+                pass
+        
+        return result
+    except Exception as e:
+        logger.debug("Failed to fetch market data", market_id=market_id, error=str(e))
+        return None
+
+
+def fetch_clob_midpoint(token_id: str) -> Optional[float]:
+    """Fetch real-time midpoint price from Polymarket CLOB API.
+    This is the most accurate real-time price source — direct from the orderbook.
+    
+    Response format: {"midpoint": "0.52", ...} or {"midpoint": 0.52, ...}
+    The value can be a string or number (the API is inconsistent)."""
+    import urllib.request
+    import json
+    
+    try:
+        url = f"https://clob.polymarket.com/midpoint?token_id={token_id}"
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            if resp.status == 200:
+                data = json.loads(resp.read().decode())
+                # Field is 'midpoint', value can be string "0.52" or number 0.52
+                raw = data.get("midpoint", data.get("mid", 0))
+                mid = float(raw) if raw else 0.0
+                if mid > 0:
+                    return mid
+        return None
+    except Exception as e:
+        logger.debug("Failed to fetch CLOB midpoint", token_id=token_id[:16], error=str(e))
+        return None
+
+
+def validate_active_window_from_data(market_id: str, data: dict, candle_timeframe: str) -> bool:
+    """Validate active trading window using already-fetched Gamma API data.
+    Same logic as is_market_in_active_window but avoids a second HTTP call."""
+    import re
+    from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo
+    import os
+    
+    min_remaining_seconds = int(os.getenv("MIN_REMAINING_SECONDS", "60"))
+    min_elapsed_seconds = int(os.getenv("MIN_ELAPSED_SECONDS", "30"))
+    allow_post_window_entry = os.getenv("ALLOW_POST_WINDOW_ENTRY", "false").lower() == "true"
+    post_end_grace_seconds = 10
+    
+    tz_kst = ZoneInfo("Asia/Seoul")
+    now_kst = datetime.now(tz_kst)
+    
+    slug = data.get("slug", "").lower()
+    title = data.get("title", "").lower()
+    question = data.get("question", "").lower()
+    active = data.get("active", False)
+    
+    if not active:
+        logger.info("Skip: market is not active", market_id=market_id)
+        return False
+    
+    is_btc = (
+        "btc" in slug or "bitcoin" in slug
+        or "btc" in question or "bitcoin" in question
+        or "btc" in title or "bitcoin" in title
+    )
+    if not is_btc:
+        logger.info("Skip: market is not a BTC market", market_id=market_id, slug=slug)
+        return False
+    
+    if candle_timeframe != "5m":
+        logger.info("Skip: candle timeframe is not 5m", market_id=market_id, timeframe=candle_timeframe)
+        return False
+    
+    if "15m" in slug or "15-minute" in slug or "15-min" in slug:
+        logger.info("Skip: market is a 15m market based on slug", market_id=market_id, slug=slug)
+        return False
+    
+    start_kst = None
+    end_kst = None
+    duration_sec = None
+    
+    start_date_str = data.get("eventStartTime") or data.get("startDate")
+    end_date_str = data.get("endDate")
+    
+    if start_date_str and end_date_str:
+        try:
+            start_dt = datetime.fromisoformat(start_date_str.replace("Z", "+00:00"))
+            end_dt = datetime.fromisoformat(end_date_str.replace("Z", "+00:00"))
+            start_kst = start_dt.astimezone(tz_kst)
+            end_kst = end_dt.astimezone(tz_kst)
+            duration_sec = int((end_dt - start_dt).total_seconds())
+        except Exception as ex:
+            logger.warning("Failed to parse market start/end dates", market_id=market_id, error=str(ex))
+    
+    if not start_kst or not end_kst:
+        match = re.search(r"btc-updown-(5m|15m)-(\d+)", slug)
+        if match:
+            tf = match.group(1)
+            epoch = int(match.group(2))
+            start_dt = datetime.fromtimestamp(epoch, tz=timezone.utc)
+            duration = 300 if tf == "5m" else 900
+            end_dt = datetime.fromtimestamp(epoch + duration, tz=timezone.utc)
+            start_kst = start_dt.astimezone(tz_kst)
+            end_kst = end_dt.astimezone(tz_kst)
+            duration_sec = duration
+    
+    if not start_kst or not end_kst:
+        logger.error("Active window check failed: could not determine market start/end times", market_id=market_id, slug=slug)
+        return False
+    
+    if duration_sec is not None and duration_sec != 300:
+        logger.info("Skip: market duration is not 5 minutes", market_id=market_id, duration_seconds=duration_sec)
+        return False
+    
+    elapsed_seconds = (now_kst - start_kst).total_seconds()
+    remaining_seconds = (end_kst - now_kst).total_seconds()
+    seconds_since_end = (now_kst - end_kst).total_seconds()
+    
+    if now_kst < start_kst:
+        logger.info("Skip: market not yet started", market_id=market_id)
+        return False
+    
+    if elapsed_seconds < min_elapsed_seconds:
+        logger.info("Skip: market has not elapsed minimum duration", market_id=market_id, elapsed_seconds=elapsed_seconds)
+        return False
+    
+    if remaining_seconds <= 0 and not allow_post_window_entry:
+        logger.info("Skip: market is closed and post-window entry is disallowed", market_id=market_id, remaining_seconds=remaining_seconds)
+        return False
+    
+    if seconds_since_end > post_end_grace_seconds:
+        logger.info("Skip: market outside active window (post-end grace exceeded)", market_id=market_id, seconds_since_end=seconds_since_end)
+        return False
+    
+    if remaining_seconds >= 0 and remaining_seconds < min_remaining_seconds:
+        logger.info("Skip: market has less than minimum remaining seconds", market_id=market_id, remaining_seconds=remaining_seconds)
+        return False
+    
+    logger.info("Market validated in active window for paper trading", market_id=market_id, remaining_seconds=remaining_seconds)
+    return True
 
 
 def make_prediction_request(url, data_bytes):
@@ -461,7 +665,15 @@ def make_prediction_request(url, data_bytes):
 
 
 async def run_prediction_bridge():
-    """Listens to the market:features stream to trigger prediction and forward signal to paper trading"""
+    """Listens to the market:features stream to trigger prediction and forward signal to paper trading.
+    
+    Optimizations vs naive per-message processing:
+      1. Reads large batches (count=100) and deduplicates by market_id — only the
+         latest message per market is processed, skipping redundant intermediate updates.
+      2. Combines fetch_polymarket_price + is_market_in_active_window into a single
+         Gamma API call (fetch_market_data_combined + validate_active_window_from_data).
+      3. Caches recently-closed market IDs for 60s to skip them without any API call.
+    """
     import os
     import redis.asyncio as aioredis
     import json
@@ -471,6 +683,10 @@ async def run_prediction_bridge():
     inference_url = os.getenv("INFERENCE_URL", "http://inference-service:9102/predict")
 
     logger.info("Starting prediction bridge background task", redis_url=redis_url, inference_url=inference_url)
+
+    # Cache of recently-closed market IDs to skip without API calls: {market_id: expiry_timestamp}
+    closed_market_cache: dict[str, float] = {}
+    CLOSED_CACHE_TTL = 60.0  # seconds to remember a closed market
 
     while True:
         try:
@@ -488,10 +704,14 @@ async def run_prediction_bridge():
             logger.info("Connected to Redis in prediction bridge. Waiting for feature events...")
             
             while True:
-                response = await r.xread({stream_name: last_id}, count=10, block=2000)
+                response = await r.xread({stream_name: last_id}, count=100, block=2000)
                 if not response:
                     await asyncio.sleep(0.1)
                     continue
+                
+                # --- Phase 1: Collect and deduplicate by market_id ---
+                # Only keep the LATEST message per market_id (skip all earlier duplicates)
+                latest_by_market: dict[str, tuple[str, dict]] = {}  # market_id -> (msg_id, payload)
                 
                 for stream, messages in response:
                     for msg_id, payload in messages:
@@ -499,64 +719,131 @@ async def run_prediction_bridge():
                         
                         if "market_id" not in payload:
                             continue
-                            
-                        timeframe = payload.get("timeframe")
                         
+                        timeframe = payload.get("timeframe")
                         if timeframe != "5m":
                             continue
-                            
+                        
                         outcome = payload.get("outcome", "UP")
                         if outcome != "UP":
                             continue
-                            
+                        
                         market_id = payload.get("market_id")
-                        stream_price = float(payload.get("price", 0.5))
-                        
-                        # Fetch real-time price from Polymarket CLOB API
-                        loop = asyncio.get_running_loop()
-                        live_price = await loop.run_in_executor(
-                            None, fetch_polymarket_price, market_id
-                        )
-                        price = live_price if live_price is not None else stream_price
-                        
-                        # Store latest price for real-time portfolio tracking
-                        latest_market_prices[market_id] = price
-                        
-                        if not is_market_in_active_window(market_id, timeframe):
-                            continue
-                            
-                        logger.info("5m features calculated, triggering inference instantly", market_id=market_id, price=price, outcome=outcome)
-                        
-                        try:
-                            req_data = json.dumps({
-                                "market_id": market_id,
-                                "timeframe": "5m",
-                                "outcome": outcome
-                            }).encode("utf-8")
-                            
-                            loop = asyncio.get_running_loop()
-                            resp_body = await loop.run_in_executor(None, make_prediction_request, inference_url, req_data)
-                            pred_res = json.loads(resp_body)
-                                
-                            probability_up = float(pred_res.get("probability_up", 0.5))
-                            confidence = float(pred_res.get("confidence", 0.0))
-                            suggested_action = pred_res.get("suggested_action")
-                            
-                            logger.info("Prediction successful", market_id=market_id, prob_up=probability_up, confidence=confidence, action=suggested_action)
-                            
-                            # Forward prediction signal to the paper trading engines in-memory and evaluate
-                            record_and_evaluate_signal(
-                                market_id=market_id,
-                                probability_up=probability_up,
-                                confidence=confidence,
-                                current_price=price,
-                                orderbook=None
-                            )
-                                    
-                        except Exception as e:
-                            logger.error("Failed to run prediction via bridge", market_id=market_id, error=str(e))
+                        latest_by_market[market_id] = (msg_id, payload)
                 
-                # Yield control to the event loop after processing a batch of messages
+                skipped_count = sum(1 for _ in response[0][1] if len(response) > 0) - len(latest_by_market) if response else 0
+                if skipped_count > 0:
+                    logger.info("Deduplicated feature batch", total_messages=len(response[0][1]) if response else 0, unique_markets=len(latest_by_market), skipped=skipped_count)
+                
+                # --- Phase 2: Process each unique market_id ---
+                now_ts = time.time()
+                
+                # Evict expired entries from closed market cache
+                expired_keys = [k for k, v in closed_market_cache.items() if now_ts > v]
+                for k in expired_keys:
+                    del closed_market_cache[k]
+                
+                for market_id, (msg_id, payload) in latest_by_market.items():
+                    stream_price = float(payload.get("price", 0.5))
+                    timeframe = payload.get("timeframe", "5m")
+                    outcome = payload.get("outcome", "UP")
+                    
+                    # Fast skip: if this market was recently confirmed closed, skip without API call
+                    if market_id in closed_market_cache:
+                        logger.debug("Skip: market in closed cache", market_id=market_id)
+                        continue
+                    
+                    # Single combined API call: fetch price data AND active-window fields
+                    loop = asyncio.get_running_loop()
+                    combined_data = await loop.run_in_executor(
+                        None, fetch_market_data_combined, market_id
+                    )
+                    
+                    # Extract price info and cache CLOB token IDs
+                    live_data = None
+                    if combined_data:
+                        live_data = {k: v for k, v in combined_data.items() if k != "_raw"}
+                        # Cache CLOB token IDs for real-time price lookups
+                        raw = combined_data.get("_raw", {})
+                        clob_ids_str = raw.get("clobTokenIds")
+                        if clob_ids_str and market_id not in clob_token_ids_cache:
+                            try:
+                                clob_ids = json.loads(clob_ids_str) if isinstance(clob_ids_str, str) else clob_ids_str
+                                if isinstance(clob_ids, list) and len(clob_ids) >= 2:
+                                    clob_token_ids_cache[market_id] = (clob_ids[0], clob_ids[1])
+                                    logger.info("Cached CLOB token IDs", market_id=market_id)
+                            except (ValueError, TypeError, json.JSONDecodeError):
+                                pass
+                    
+                    # PRIMARY PRICE: use stream_price (real-time orderbook midpoint from
+                    # feature-computer's odds_level feature). This is calculated from the
+                    # live (best_bid + best_ask) / 2 of the CLOB orderbook and is the most
+                    # up-to-date price source we have. DO NOT overwrite with Gamma API's
+                    # outcomePrices which is a slow-updating cached value.
+                    price = stream_price
+                    
+                    # Build orderbook dict from real Polymarket data for fill simulation
+                    orderbook = None
+                    if live_data:
+                        orderbook = {
+                            "best_ask": live_data.get("best_ask", price),
+                            "best_bid": live_data.get("best_bid", price),
+                            "ask_size": 1000.0,
+                            "bid_size": 1000.0,
+                        }
+                    
+                    # Store latest UP price for real-time portfolio tracking
+                    latest_market_prices[market_id] = price
+                    
+                    # Validate active window using the same API response (no second HTTP call)
+                    raw_data = combined_data.get("_raw", {}) if combined_data else {}
+                    if not raw_data or not validate_active_window_from_data(market_id, raw_data, timeframe):
+                        # Cache this market as closed to avoid re-checking on next batch
+                        closed_market_cache[market_id] = now_ts + CLOSED_CACHE_TTL
+                        continue
+                    
+                    logger.info("5m features calculated, triggering inference instantly",
+                                market_id=market_id, price=price, outcome=outcome,
+                                best_bid=live_data.get("best_bid") if live_data else None,
+                                best_ask=live_data.get("best_ask") if live_data else None)
+                    
+                    try:
+                        req_data = json.dumps({
+                            "market_id": market_id,
+                            "timeframe": "5m",
+                            "outcome": outcome
+                        }).encode("utf-8")
+                        
+                        loop = asyncio.get_running_loop()
+                        resp_body = await loop.run_in_executor(None, make_prediction_request, inference_url, req_data)
+                        pred_res = json.loads(resp_body)
+                            
+                        probability_up = float(pred_res.get("probability_up", 0.5))
+                        confidence = float(pred_res.get("confidence", 0.0))
+                        suggested_action = pred_res.get("suggested_action")
+                        
+                        logger.info("Prediction successful", market_id=market_id, prob_up=probability_up, confidence=confidence, action=suggested_action)
+                        
+                        # Resolve outcome-specific share prices for the signal record
+                        # Use stream price (real-time) for both UP and DOWN
+                        signal_up_price = price
+                        signal_down_price = 1.0 - price
+                        
+                        # Forward prediction signal to the paper trading engines in-memory and evaluate
+                        record_and_evaluate_signal(
+                            market_id=market_id,
+                            probability_up=probability_up,
+                            confidence=confidence,
+                            current_price=price,
+                            orderbook=orderbook,
+                            up_price=signal_up_price,
+                            down_price=signal_down_price
+                        )
+                                
+                    except Exception as e:
+                        logger.error("Failed to run prediction via bridge", market_id=market_id, error=str(e))
+                
+                # Yield control to the event loop after processing a batch
                 await asyncio.sleep(0)
                             
         except Exception as e:
@@ -722,18 +1009,40 @@ async def get_all_positions():
         for pos in tracker.get_open_positions().values():
             open_market_ids.add(pos.get("market_id"))
     
-    # Fetch live prices for all open markets in parallel
+    # Fetch live prices for all open markets using CLOB API (real-time) or Gamma API (fallback)
     if open_market_ids:
         loop = asyncio.get_running_loop()
-        price_tasks = {
-            mid: loop.run_in_executor(None, fetch_polymarket_price, mid)
-            for mid in open_market_ids
-        }
-        for mid, task in price_tasks.items():
+        
+        for mid in open_market_ids:
             try:
-                live_price = await task
-                if live_price is not None:
-                    latest_market_prices[mid] = live_price
+                # Prefer CLOB API midpoint (real-time from orderbook)
+                token_ids = clob_token_ids_cache.get(mid)
+                if not token_ids:
+                    # Cache is cold (e.g. after restart), fetch and populate token IDs
+                    combined_data = await loop.run_in_executor(None, fetch_market_data_combined, mid)
+                    if combined_data:
+                        raw = combined_data.get("_raw", {})
+                        clob_ids_str = raw.get("clobTokenIds")
+                        if clob_ids_str:
+                            try:
+                                clob_ids = json.loads(clob_ids_str) if isinstance(clob_ids_str, str) else clob_ids_str
+                                if isinstance(clob_ids, list) and len(clob_ids) >= 2:
+                                    clob_token_ids_cache[mid] = (clob_ids[0], clob_ids[1])
+                                    token_ids = clob_token_ids_cache[mid]
+                            except Exception:
+                                pass
+                                
+                if token_ids:
+                    up_token_id = token_ids[0]
+                    clob_mid = await loop.run_in_executor(None, fetch_clob_midpoint, up_token_id)
+                    if clob_mid is not None:
+                        latest_market_prices[mid] = clob_mid
+                        continue
+                
+                # Fallback to Gamma API
+                live_data = await loop.run_in_executor(None, fetch_polymarket_price, mid)
+                if live_data and live_data.get("up_price"):
+                    latest_market_prices[mid] = live_data["up_price"]
             except Exception:
                 pass
     
@@ -1042,17 +1351,18 @@ async def serve_ui():
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr class="text-xs font-bold uppercase text-slate-400 border-b border-indigo-950/80">
-                                <th class="pb-3 w-[12%]">Time</th>
-                                <th class="pb-3 w-[28%]">Market ID</th>
-                                <th class="pb-3 w-[10%] text-center">Prob (UP)</th>
-                                <th class="pb-3 w-[10%] text-center">Confidence</th>
-                                <th class="pb-3 w-[10%] text-center">Price</th>
-                                <th class="pb-3 w-[30%]">Engine Decisions</th>
+                                <th class="pb-3 w-[10%]">Time</th>
+                                <th class="pb-3 w-[22%]">Market ID</th>
+                                <th class="pb-3 w-[8%] text-center">Prob (UP)</th>
+                                <th class="pb-3 w-[8%] text-center">Confidence</th>
+                                <th class="pb-3 w-[8%] text-center">UP Price</th>
+                                <th class="pb-3 w-[8%] text-center">DOWN Price</th>
+                                <th class="pb-3 w-[36%]">Engine Decisions</th>
                             </tr>
                         </thead>
                         <tbody id="signals-log-body" class="text-sm divide-y divide-indigo-950/40 text-slate-300">
                             <tr>
-                                <td colspan="6" class="py-6 text-center text-slate-500 text-xs">Waiting for prediction signals from the inference service stream...</td>
+                                <td colspan="7" class="py-6 text-center text-slate-500 text-xs">Waiting for prediction signals from the inference service stream...</td>
                             </tr>
                         </tbody>
                     </table>
@@ -1376,13 +1686,21 @@ async def serve_ui():
                         }
                         evalHtml += '</div>';
                         
+                        // Determine which price is relevant based on model decision
+                        const upPrice = s.up_price != null ? s.up_price : s.current_price;
+                        const downPrice = s.down_price != null ? s.down_price : (1.0 - s.current_price);
+                        // Highlight the active price: if prob >= 0.5 the model leans UP, else DOWN
+                        const upHighlight = s.probability_up >= 0.5 ? 'text-emerald-400 font-semibold' : 'text-slate-400';
+                        const downHighlight = s.probability_up < 0.5 ? 'text-rose-400 font-semibold' : 'text-slate-400';
+                        
                         const row = `
                         <tr class="hover:bg-indigo-950/10 align-top">
                             <td class="py-3 font-semibold text-xs text-slate-400">${timeStr}</td>
                             <td class="py-3 font-mono text-xs text-indigo-200">${s.market_id}</td>
                             <td class="py-3 text-center font-mono text-xs font-semibold ${s.probability_up >= 0.5 ? 'text-emerald-400' : 'text-rose-400'}">${(s.probability_up * 100).toFixed(1)}%</td>
                             <td class="py-3 text-center font-mono text-xs">${(s.confidence * 100).toFixed(1)}%</td>
-                            <td class="py-3 text-center font-mono text-xs">$${s.current_price.toFixed(4)}</td>
+                            <td class="py-3 text-center font-mono text-xs ${upHighlight}">$${upPrice.toFixed(4)}</td>
+                            <td class="py-3 text-center font-mono text-xs ${downHighlight}">$${downPrice.toFixed(4)}</td>
                             <td class="py-3">${evalHtml}</td>
                         </tr>
                         `;
@@ -1390,7 +1708,7 @@ async def serve_ui():
                     });
                     
                     if (signalsData.length === 0) {
-                        sigBody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-500 text-xs">Waiting for prediction signals from the inference service stream...</td></tr>';
+                        sigBody.innerHTML = '<tr><td colspan="7" class="py-6 text-center text-slate-500 text-xs">Waiting for prediction signals from the inference service stream...</td></tr>';
                     }
                 }
             }

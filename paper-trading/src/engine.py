@@ -90,7 +90,16 @@ class PaperTradingEngine:
         price: float,
         orderbook: Optional[dict] = None
     ) -> Optional[PaperPosition]:
-        """Open a new paper position with fee and slippage simulation"""
+        """Open a new paper position with fee and slippage simulation.
+        
+        For Polymarket BTC markets, the orderbook from Gamma API contains
+        best_bid/best_ask for the UP (YES) token. For DOWN positions, we
+        invert: DOWN_ask = 1 - UP_bid.
+        
+        Args:
+            price: The outcome share price (UP price for UP, DOWN price for DOWN)
+            orderbook: Dict with best_ask, best_bid, ask_size, bid_size (all for UP token)
+        """
         position_id = f"{market_id}_{outcome}_{int(time.time())}"
 
         # Prevent opening any position if this market already has an open position
@@ -114,22 +123,26 @@ class PaperTradingEngine:
             logger.warning("Max exposure reached", name=self.name)
             return None
 
-        # Resolve orderbook metrics
+        # Resolve orderbook metrics (Polymarket orderbook is for UP/YES token)
         ob = orderbook or {}
         
-        # Simulate fill price with slippage and spread matching the backtest
+        # Simulate fill price with slippage and spread
         if outcome == "UP":
+            # For UP: buy at the ask price for the UP token
             best_ask = float(ob.get("best_ask", price))
             depth = float(ob.get("ask_size", 1000.0))
             impact = trade_size / depth if depth > 0 else 0.0
             slippage = self.sim_config.slippage_base + impact * self.sim_config.slippage_factor
             fill_price = min(max(best_ask + slippage, 0.001), 0.999)
         else:
-            best_bid = float(ob.get("best_bid", price))
+            # For DOWN: the ask price is 1.0 - UP_best_bid
+            # (buying DOWN shares = selling UP shares on the other side)
+            up_best_bid = float(ob.get("best_bid", 1.0 - price))
+            down_ask = 1.0 - up_best_bid
             depth = float(ob.get("bid_size", 1000.0))
             impact = trade_size / depth if depth > 0 else 0.0
             slippage = self.sim_config.slippage_base + impact * self.sim_config.slippage_factor
-            fill_price = min(max(best_bid + slippage, 0.001), 0.999)
+            fill_price = min(max(down_ask + slippage, 0.001), 0.999)
 
         # Apply trading fee
         fee_dollars = trade_size * self.sim_config.trading_fee
@@ -153,7 +166,9 @@ class PaperTradingEngine:
         )
 
         self.positions[position_id] = position
-        logger.info("Opened position", name=self.name, id=position_id, outcome=outcome, fill_price=fill_price, shares=shares)
+        logger.info("Opened position", name=self.name, id=position_id,
+                     outcome=outcome, fill_price=fill_price, shares=shares,
+                     entry_price_raw=price)
 
         return position
 

@@ -1,17 +1,1903 @@
 {
   "engines": {
     "real_execution": {
-      "capital": 10.0,
-      "trade_history": [],
+      "capital": 12.702683594895962,
+      "trade_history": [
+        {
+          "id": "2434069_DOWN_1780640442",
+          "market_id": "2434069",
+          "outcome": "DOWN",
+          "entry_price_raw": 0.495,
+          "fill_price": 0.495525,
+          "exit_price": 1.0,
+          "size": 0.5,
+          "shares": 1.009030825891731,
+          "pnl": 0.5090308258917311,
+          "won": true,
+          "timestamp": "2026-06-05T06:28:53.533649"
+        },
+        {
+          "id": "2434071_UP_1780640731",
+          "market_id": "2434071",
+          "outcome": "UP",
+          "entry_price_raw": 0.505,
+          "fill_price": 0.510525,
+          "exit_price": 1.0,
+          "size": 0.5,
+          "shares": 0.9793839674844522,
+          "pnl": 0.4793839674844522,
+          "won": true,
+          "timestamp": "2026-06-05T06:33:55.657091"
+        },
+        {
+          "id": "2434083_UP_1780641106",
+          "market_id": "2434083",
+          "outcome": "UP",
+          "entry_price_raw": 0.505,
+          "fill_price": 0.5105262725770647,
+          "exit_price": 1.0,
+          "size": 0.5254515412945866,
+          "shares": 1.0292350649109225,
+          "pnl": 0.5037835236163359,
+          "won": true,
+          "timestamp": "2026-06-05T06:38:58.757398"
+        },
+        {
+          "id": "2434129_UP_1780641349",
+          "market_id": "2434129",
+          "outcome": "UP",
+          "entry_price_raw": 0.505,
+          "fill_price": 0.5105274710369835,
+          "exit_price": 1.0,
+          "size": 0.5494207396688092,
+          "shares": 1.0761825187444385,
+          "pnl": 0.5267617790756293,
+          "won": true,
+          "timestamp": "2026-06-05T06:44:00.880532"
+        },
+        {
+          "id": "2434141_DOWN_1780641726",
+          "market_id": "2434141",
+          "outcome": "DOWN",
+          "entry_price_raw": 0.495,
+          "fill_price": 0.5005287304957925,
+          "exit_price": 1.0,
+          "size": 0.574609915849626,
+          "shares": 1.1480058602838907,
+          "pnl": -0.574609915849626,
+          "won": false,
+          "timestamp": "2026-06-05T06:49:01.890172"
+        },
+        {
+          "id": "2434143_DOWN_1780642051",
+          "market_id": "2434143",
+          "outcome": "DOWN",
+          "entry_price_raw": 0.495,
+          "fill_price": 0.5005300474002402,
+          "exit_price": 1.0,
+          "size": 0.6009480048034075,
+          "shares": 1.200623235157888,
+          "pnl": 0.5996752303544806,
+          "won": true,
+          "timestamp": "2026-06-05T06:53:48.503313"
+        },
+        {
+          "id": "2434163_DOWN_1780642264",
+          "market_id": "2434163",
+          "outcome": "DOWN",
+          "entry_price_raw": 0.495,
+          "fill_price": 0.5005286108754505,
+          "exit_price": 1.0,
+          "size": 0.5722175090109262,
+          "shares": 1.1432263742328097,
+          "pnl": -0.5722175090109262,
+          "won": false,
+          "timestamp": "2026-06-05T06:58:53.481711"
+        },
+        {
+          "id": "2434183_DOWN_1780642988",
+          "market_id": "2434183",
+          "outcome": "DOWN",
+          "entry_price_raw": 0.495,
+          "fill_price": 0.5005286795197539,
+          "exit_price": 1.0,
+          "size": 0.5735903950781038,
+          "shares": 1.1459690893805548,
+          "pnl": 0.5723786943024509,
+          "won": true,
+          "timestamp": "2026-06-05T07:08:55.574496"
+        },
+        {
+          "id": "2434200_UP_1780643146",
+          "market_id": "2434200",
+          "outcome": "UP",
+          "entry_price_raw": 0.505,
+          "fill_price": 0.5105286795197539,
+          "exit_price": 1.0,
+          "size": 0.5735903950781038,
+          "shares": 1.123522376093878,
+          "pnl": -0.5735903950781038,
+          "won": false,
+          "timestamp": "2026-06-05T07:14:02.358462"
+        },
+        {
+          "id": "2434204_DOWN_1780643452",
+          "market_id": "2434204",
+          "outcome": "DOWN",
+          "entry_price_raw": 0.475,
+          "fill_price": 0.48053011046648964,
+          "exit_price": 1.0,
+          "size": 0.6022093297932264,
+          "shares": 1.2532187196523707,
+          "pnl": 0.6510093898591444,
+          "won": true,
+          "timestamp": "2026-06-05T07:19:02.517294"
+        },
+        {
+          "id": "2434250_UP_1780644042",
+          "market_id": "2434250",
+          "outcome": "UP",
+          "entry_price_raw": 0.5,
+          "fill_price": 0.5105303040139766,
+          "exit_price": 1.0,
+          "size": 0.6060802795322785,
+          "shares": 1.1871582837826726,
+          "pnl": 0.5810780042503941,
+          "won": true,
+          "timestamp": "2026-06-05T07:28:40.609635"
+        }
+      ],
       "equity_curve": [
         {
           "timestamp": "2026-06-05T06:18:00",
           "capital": 10.0
+        },
+        {
+          "timestamp": "2026-06-05T06:28:53.533649",
+          "capital": 10.509030825891731
+        },
+        {
+          "timestamp": "2026-06-05T06:33:55.657091",
+          "capital": 10.988414793376183
+        },
+        {
+          "timestamp": "2026-06-05T06:38:58.757398",
+          "capital": 11.49219831699252
+        },
+        {
+          "timestamp": "2026-06-05T06:44:00.880532",
+          "capital": 12.018960096068149
+        },
+        {
+          "timestamp": "2026-06-05T06:49:01.890172",
+          "capital": 11.444350180218523
+        },
+        {
+          "timestamp": "2026-06-05T06:53:48.503313",
+          "capital": 12.044025410573003
+        },
+        {
+          "timestamp": "2026-06-05T06:58:53.481711",
+          "capital": 11.471807901562077
+        },
+        {
+          "timestamp": "2026-06-05T07:08:55.574496",
+          "capital": 12.044186595864527
+        },
+        {
+          "timestamp": "2026-06-05T07:14:02.358462",
+          "capital": 11.470596200786424
+        },
+        {
+          "timestamp": "2026-06-05T07:19:02.517294",
+          "capital": 12.121605590645569
+        },
+        {
+          "timestamp": "2026-06-05T07:28:40.609635",
+          "capital": 12.702683594895962
         }
       ],
-      "positions": [],
-      "closed_positions": []
+      "positions": [
+        {
+          "id": "2434236_DOWN_1780643771",
+          "market_id": "2434236",
+          "outcome": "DOWN",
+          "side": "BUY",
+          "entry_price_raw": 0.5,
+          "fill_price": 0.5005286764905019,
+          "shares": 1.1458480542227327,
+          "size": 0.5735298100393212,
+          "entry_time": "2026-06-05T07:16:11.883143",
+          "exit_price": null,
+          "exit_time": null,
+          "pnl": null,
+          "status": "OPEN"
+        },
+        {
+          "id": "2434263_DOWN_1780644359",
+          "market_id": "2434263",
+          "outcome": "DOWN",
+          "side": "BUY",
+          "entry_price_raw": 0.41000000000000003,
+          "fill_price": 0.5005303040139766,
+          "shares": 1.2108762939463393,
+          "size": 0.6060802795322785,
+          "entry_time": "2026-06-05T07:25:59.016367",
+          "exit_price": null,
+          "exit_time": null,
+          "pnl": null,
+          "status": "OPEN"
+        }
+      ],
+      "closed_positions": [
+        {
+          "id": "2434069_DOWN_1780640442",
+          "market_id": "2434069",
+          "outcome": "DOWN",
+          "side": "BUY",
+          "entry_price_raw": 0.495,
+          "fill_price": 0.495525,
+          "shares": 1.009030825891731,
+          "size": 0.5,
+          "entry_time": "2026-06-05T06:20:42.642355",
+          "exit_price": 1.0,
+          "exit_time": "2026-06-05T06:28:53.533649",
+          "pnl": 0.5090308258917311,
+          "status": "CLOSED"
+        },
+        {
+          "id": "2434071_UP_1780640731",
+          "market_id": "2434071",
+          "outcome": "UP",
+          "side": "BUY",
+          "entry_price_raw": 0.505,
+          "fill_price": 0.510525,
+          "shares": 0.9793839674844522,
+          "size": 0.5,
+          "entry_time": "2026-06-05T06:25:31.031317",
+          "exit_price": 1.0,
+          "exit_time": "2026-06-05T06:33:55.657091",
+          "pnl": 0.4793839674844522,
+          "status": "CLOSED"
+        },
+        {
+          "id": "2434083_UP_1780641106",
+          "market_id": "2434083",
+          "outcome": "UP",
+          "side": "BUY",
+          "entry_price_raw": 0.505,
+          "fill_price": 0.5105262725770647,
+          "shares": 1.0292350649109225,
+          "size": 0.5254515412945866,
+          "entry_time": "2026-06-05T06:31:46.988290",
+          "exit_price": 1.0,
+          "exit_time": "2026-06-05T06:38:58.757398",
+          "pnl": 0.5037835236163359,
+          "status": "CLOSED"
+        },
+        {
+          "id": "2434129_UP_1780641349",
+          "market_id": "2434129",
+          "outcome": "UP",
+          "side": "BUY",
+          "entry_price_raw": 0.505,
+          "fill_price": 0.5105274710369835,
+          "shares": 1.0761825187444385,
+          "size": 0.5494207396688092,
+          "entry_time": "2026-06-05T06:35:49.326874",
+          "exit_price": 1.0,
+          "exit_time": "2026-06-05T06:44:00.880532",
+          "pnl": 0.5267617790756293,
+          "status": "CLOSED"
+        },
+        {
+          "id": "2434141_DOWN_1780641726",
+          "market_id": "2434141",
+          "outcome": "DOWN",
+          "side": "BUY",
+          "entry_price_raw": 0.495,
+          "fill_price": 0.5005287304957925,
+          "shares": 1.1480058602838907,
+          "size": 0.574609915849626,
+          "entry_time": "2026-06-05T06:42:06.121024",
+          "exit_price": 1.0,
+          "exit_time": "2026-06-05T06:49:01.890172",
+          "pnl": -0.574609915849626,
+          "status": "CLOSED"
+        },
+        {
+          "id": "2434143_DOWN_1780642051",
+          "market_id": "2434143",
+          "outcome": "DOWN",
+          "side": "BUY",
+          "entry_price_raw": 0.495,
+          "fill_price": 0.5005300474002402,
+          "shares": 1.200623235157888,
+          "size": 0.6009480048034075,
+          "entry_time": "2026-06-05T06:47:31.500092",
+          "exit_price": 1.0,
+          "exit_time": "2026-06-05T06:53:48.503313",
+          "pnl": 0.5996752303544806,
+          "status": "CLOSED"
+        },
+        {
+          "id": "2434163_DOWN_1780642264",
+          "market_id": "2434163",
+          "outcome": "DOWN",
+          "side": "BUY",
+          "entry_price_raw": 0.495,
+          "fill_price": 0.5005286108754505,
+          "shares": 1.1432263742328097,
+          "size": 0.5722175090109262,
+          "entry_time": "2026-06-05T06:51:04.987516",
+          "exit_price": 1.0,
+          "exit_time": "2026-06-05T06:58:53.481711",
+          "pnl": -0.5722175090109262,
+          "status": "CLOSED"
+        },
+        {
+          "id": "2434183_DOWN_1780642988",
+          "market_id": "2434183",
+          "outcome": "DOWN",
+          "side": "BUY",
+          "entry_price_raw": 0.495,
+          "fill_price": 0.5005286795197539,
+          "shares": 1.1459690893805548,
+          "size": 0.5735903950781038,
+          "entry_time": "2026-06-05T07:03:08.482875",
+          "exit_price": 1.0,
+          "exit_time": "2026-06-05T07:08:55.574496",
+          "pnl": 0.5723786943024509,
+          "status": "CLOSED"
+        },
+        {
+          "id": "2434200_UP_1780643146",
+          "market_id": "2434200",
+          "outcome": "UP",
+          "side": "BUY",
+          "entry_price_raw": 0.505,
+          "fill_price": 0.5105286795197539,
+          "shares": 1.123522376093878,
+          "size": 0.5735903950781038,
+          "entry_time": "2026-06-05T07:05:46.639527",
+          "exit_price": 1.0,
+          "exit_time": "2026-06-05T07:14:02.358462",
+          "pnl": -0.5735903950781038,
+          "status": "CLOSED"
+        },
+        {
+          "id": "2434204_DOWN_1780643452",
+          "market_id": "2434204",
+          "outcome": "DOWN",
+          "side": "BUY",
+          "entry_price_raw": 0.475,
+          "fill_price": 0.48053011046648964,
+          "shares": 1.2532187196523707,
+          "size": 0.6022093297932264,
+          "entry_time": "2026-06-05T07:10:52.732272",
+          "exit_price": 1.0,
+          "exit_time": "2026-06-05T07:19:02.517294",
+          "pnl": 0.6510093898591444,
+          "status": "CLOSED"
+        },
+        {
+          "id": "2434250_UP_1780644042",
+          "market_id": "2434250",
+          "outcome": "UP",
+          "side": "BUY",
+          "entry_price_raw": 0.5,
+          "fill_price": 0.5105303040139766,
+          "shares": 1.1871582837826726,
+          "size": 0.6060802795322785,
+          "entry_time": "2026-06-05T07:20:42.626744",
+          "exit_price": 1.0,
+          "exit_time": "2026-06-05T07:28:40.609635",
+          "pnl": 0.5810780042503941,
+          "status": "CLOSED"
+        }
+      ]
     }
   },
-  "signal_logs": []
+  "signal_logs": [
+    {
+      "timestamp": "2026-06-05T07:28:59.963022",
+      "market_id": "2434263",
+      "probability_up": 0.9653899073600769,
+      "confidence": 0.9307798147201538,
+      "current_price": 0.575,
+      "up_price": 0.575,
+      "down_price": 0.42500000000000004,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:59.672430",
+      "market_id": "2434263",
+      "probability_up": 0.957240879535675,
+      "confidence": 0.9144817590713501,
+      "current_price": 0.575,
+      "up_price": 0.575,
+      "down_price": 0.42500000000000004,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:59.231975",
+      "market_id": "2434263",
+      "probability_up": 0.9605607986450195,
+      "confidence": 0.9211215972900391,
+      "current_price": 0.585,
+      "up_price": 0.585,
+      "down_price": 0.41500000000000004,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:58.969385",
+      "market_id": "2434263",
+      "probability_up": 0.9801819920539856,
+      "confidence": 0.9603639841079712,
+      "current_price": 0.585,
+      "up_price": 0.585,
+      "down_price": 0.41500000000000004,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:58.657893",
+      "market_id": "2434263",
+      "probability_up": 0.9599003195762634,
+      "confidence": 0.9198006391525269,
+      "current_price": 0.595,
+      "up_price": 0.595,
+      "down_price": 0.405,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:58.394835",
+      "market_id": "2434263",
+      "probability_up": 0.9598122239112854,
+      "confidence": 0.9196244478225708,
+      "current_price": 0.615,
+      "up_price": 0.615,
+      "down_price": 0.385,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:58.162834",
+      "market_id": "2434263",
+      "probability_up": 0.8057094216346741,
+      "confidence": 0.6114188432693481,
+      "current_price": 0.62,
+      "up_price": 0.62,
+      "down_price": 0.38,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:57.920792",
+      "market_id": "2434263",
+      "probability_up": 0.8945509791374207,
+      "confidence": 0.7891019582748413,
+      "current_price": 0.62,
+      "up_price": 0.62,
+      "down_price": 0.38,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:57.640096",
+      "market_id": "2434263",
+      "probability_up": 0.8467183709144592,
+      "confidence": 0.6934367418289185,
+      "current_price": 0.615,
+      "up_price": 0.615,
+      "down_price": 0.385,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:57.368917",
+      "market_id": "2434263",
+      "probability_up": 0.7900676727294922,
+      "confidence": 0.5801353454589844,
+      "current_price": 0.495,
+      "up_price": 0.495,
+      "down_price": 0.505,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:56.999914",
+      "market_id": "2434263",
+      "probability_up": 0.9781495928764343,
+      "confidence": 0.9562991857528687,
+      "current_price": 0.62,
+      "up_price": 0.62,
+      "down_price": 0.38,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:56.701163",
+      "market_id": "2434263",
+      "probability_up": 0.8917658925056458,
+      "confidence": 0.7835317850112915,
+      "current_price": 0.62,
+      "up_price": 0.62,
+      "down_price": 0.38,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:56.391843",
+      "market_id": "2434263",
+      "probability_up": 0.8364958763122559,
+      "confidence": 0.6729917526245117,
+      "current_price": 0.625,
+      "up_price": 0.625,
+      "down_price": 0.375,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:56.082375",
+      "market_id": "2434263",
+      "probability_up": 0.8910717368125916,
+      "confidence": 0.7821434736251831,
+      "current_price": 0.615,
+      "up_price": 0.615,
+      "down_price": 0.385,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:55.796256",
+      "market_id": "2434263",
+      "probability_up": 0.8726084232330322,
+      "confidence": 0.7452168464660645,
+      "current_price": 0.615,
+      "up_price": 0.615,
+      "down_price": 0.385,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:55.468632",
+      "market_id": "2434263",
+      "probability_up": 0.8748620748519897,
+      "confidence": 0.7497241497039795,
+      "current_price": 0.615,
+      "up_price": 0.615,
+      "down_price": 0.385,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:55.210508",
+      "market_id": "2434263",
+      "probability_up": 0.905781090259552,
+      "confidence": 0.811562180519104,
+      "current_price": 0.615,
+      "up_price": 0.615,
+      "down_price": 0.385,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:54.891997",
+      "market_id": "2434263",
+      "probability_up": 0.905781090259552,
+      "confidence": 0.811562180519104,
+      "current_price": 0.615,
+      "up_price": 0.615,
+      "down_price": 0.385,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:53.785557",
+      "market_id": "2434263",
+      "probability_up": 0.905781090259552,
+      "confidence": 0.811562180519104,
+      "current_price": 0.615,
+      "up_price": 0.615,
+      "down_price": 0.385,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:53.487791",
+      "market_id": "2434263",
+      "probability_up": 0.905781090259552,
+      "confidence": 0.811562180519104,
+      "current_price": 0.615,
+      "up_price": 0.615,
+      "down_price": 0.385,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:53.206064",
+      "market_id": "2434263",
+      "probability_up": 0.905781090259552,
+      "confidence": 0.811562180519104,
+      "current_price": 0.615,
+      "up_price": 0.615,
+      "down_price": 0.385,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:52.763681",
+      "market_id": "2434263",
+      "probability_up": 0.905781090259552,
+      "confidence": 0.811562180519104,
+      "current_price": 0.615,
+      "up_price": 0.615,
+      "down_price": 0.385,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:52.483749",
+      "market_id": "2434263",
+      "probability_up": 0.905781090259552,
+      "confidence": 0.811562180519104,
+      "current_price": 0.615,
+      "up_price": 0.615,
+      "down_price": 0.385,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:52.174340",
+      "market_id": "2434263",
+      "probability_up": 0.905781090259552,
+      "confidence": 0.811562180519104,
+      "current_price": 0.615,
+      "up_price": 0.615,
+      "down_price": 0.385,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:51.879986",
+      "market_id": "2434263",
+      "probability_up": 0.905781090259552,
+      "confidence": 0.811562180519104,
+      "current_price": 0.615,
+      "up_price": 0.615,
+      "down_price": 0.385,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:51.560747",
+      "market_id": "2434263",
+      "probability_up": 0.905781090259552,
+      "confidence": 0.811562180519104,
+      "current_price": 0.615,
+      "up_price": 0.615,
+      "down_price": 0.385,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:51.221657",
+      "market_id": "2434263",
+      "probability_up": 0.905781090259552,
+      "confidence": 0.811562180519104,
+      "current_price": 0.615,
+      "up_price": 0.615,
+      "down_price": 0.385,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:50.952507",
+      "market_id": "2434263",
+      "probability_up": 0.905781090259552,
+      "confidence": 0.811562180519104,
+      "current_price": 0.615,
+      "up_price": 0.615,
+      "down_price": 0.385,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:50.611311",
+      "market_id": "2434263",
+      "probability_up": 0.8893138766288757,
+      "confidence": 0.7786277532577515,
+      "current_price": 0.615,
+      "up_price": 0.615,
+      "down_price": 0.385,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:50.335878",
+      "market_id": "2434263",
+      "probability_up": 0.823008120059967,
+      "confidence": 0.6460162401199341,
+      "current_price": 0.615,
+      "up_price": 0.615,
+      "down_price": 0.385,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:50.021222",
+      "market_id": "2434263",
+      "probability_up": 0.8867102861404419,
+      "confidence": 0.7734205722808838,
+      "current_price": 0.615,
+      "up_price": 0.615,
+      "down_price": 0.385,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:49.701812",
+      "market_id": "2434263",
+      "probability_up": 0.8776084184646606,
+      "confidence": 0.7552168369293213,
+      "current_price": 0.615,
+      "up_price": 0.615,
+      "down_price": 0.385,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:49.290316",
+      "market_id": "2434263",
+      "probability_up": 0.933199942111969,
+      "confidence": 0.866399884223938,
+      "current_price": 0.615,
+      "up_price": 0.615,
+      "down_price": 0.385,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:48.998671",
+      "market_id": "2434263",
+      "probability_up": 0.9173722863197327,
+      "confidence": 0.8347445726394653,
+      "current_price": 0.595,
+      "up_price": 0.595,
+      "down_price": 0.405,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:48.606332",
+      "market_id": "2434263",
+      "probability_up": 0.9531086087226868,
+      "confidence": 0.9062172174453735,
+      "current_price": 0.59,
+      "up_price": 0.59,
+      "down_price": 0.41000000000000003,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:48.240192",
+      "market_id": "2434263",
+      "probability_up": 0.9576072692871094,
+      "confidence": 0.9152145385742188,
+      "current_price": 0.59,
+      "up_price": 0.59,
+      "down_price": 0.41000000000000003,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:47.956435",
+      "market_id": "2434263",
+      "probability_up": 0.9658564329147339,
+      "confidence": 0.9317128658294678,
+      "current_price": 0.59,
+      "up_price": 0.59,
+      "down_price": 0.41000000000000003,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:47.647422",
+      "market_id": "2434263",
+      "probability_up": 0.9613193273544312,
+      "confidence": 0.9226386547088623,
+      "current_price": 0.59,
+      "up_price": 0.59,
+      "down_price": 0.41000000000000003,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:47.347458",
+      "market_id": "2434263",
+      "probability_up": 0.971424400806427,
+      "confidence": 0.942848801612854,
+      "current_price": 0.575,
+      "up_price": 0.575,
+      "down_price": 0.42500000000000004,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:47.008402",
+      "market_id": "2434263",
+      "probability_up": 0.9241408705711365,
+      "confidence": 0.848281741142273,
+      "current_price": 0.5349999999999999,
+      "up_price": 0.5349999999999999,
+      "down_price": 0.4650000000000001,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:46.738786",
+      "market_id": "2434263",
+      "probability_up": 0.9053390026092529,
+      "confidence": 0.8106780052185059,
+      "current_price": 0.5449999999999999,
+      "up_price": 0.5449999999999999,
+      "down_price": 0.45500000000000007,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:46.437622",
+      "market_id": "2434263",
+      "probability_up": 0.8754727840423584,
+      "confidence": 0.7509455680847168,
+      "current_price": 0.5549999999999999,
+      "up_price": 0.5549999999999999,
+      "down_price": 0.44500000000000006,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:46.106601",
+      "market_id": "2434263",
+      "probability_up": 0.9520396590232849,
+      "confidence": 0.9040793180465698,
+      "current_price": 0.5449999999999999,
+      "up_price": 0.5449999999999999,
+      "down_price": 0.45500000000000007,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:45.770254",
+      "market_id": "2434263",
+      "probability_up": 0.9003528356552124,
+      "confidence": 0.8007056713104248,
+      "current_price": 0.5549999999999999,
+      "up_price": 0.5549999999999999,
+      "down_price": 0.44500000000000006,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:45.500127",
+      "market_id": "2434263",
+      "probability_up": 0.9673847556114197,
+      "confidence": 0.9347695112228394,
+      "current_price": 0.545,
+      "up_price": 0.545,
+      "down_price": 0.45499999999999996,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:45.241773",
+      "market_id": "2434263",
+      "probability_up": 0.937946081161499,
+      "confidence": 0.875892162322998,
+      "current_price": 0.535,
+      "up_price": 0.535,
+      "down_price": 0.46499999999999997,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:44.959273",
+      "market_id": "2434263",
+      "probability_up": 0.8518161773681641,
+      "confidence": 0.7036323547363281,
+      "current_price": 0.53,
+      "up_price": 0.53,
+      "down_price": 0.47,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:44.669744",
+      "market_id": "2434263",
+      "probability_up": 0.8627031445503235,
+      "confidence": 0.725406289100647,
+      "current_price": 0.495,
+      "up_price": 0.495,
+      "down_price": 0.505,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:44.262946",
+      "market_id": "2434263",
+      "probability_up": 0.8665128946304321,
+      "confidence": 0.7330257892608643,
+      "current_price": 0.525,
+      "up_price": 0.525,
+      "down_price": 0.475,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:43.905740",
+      "market_id": "2434263",
+      "probability_up": 0.8305307626724243,
+      "confidence": 0.6610615253448486,
+      "current_price": 0.52,
+      "up_price": 0.52,
+      "down_price": 0.48,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:43.616029",
+      "market_id": "2434263",
+      "probability_up": 0.8289150595664978,
+      "confidence": 0.6578301191329956,
+      "current_price": 0.52,
+      "up_price": 0.52,
+      "down_price": 0.48,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:43.344947",
+      "market_id": "2434263",
+      "probability_up": 0.9085061550140381,
+      "confidence": 0.8170123100280762,
+      "current_price": 0.515,
+      "up_price": 0.515,
+      "down_price": 0.485,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:42.979317",
+      "market_id": "2434263",
+      "probability_up": 0.9477256536483765,
+      "confidence": 0.8954513072967529,
+      "current_price": 0.515,
+      "up_price": 0.515,
+      "down_price": 0.485,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:42.707261",
+      "market_id": "2434263",
+      "probability_up": 0.9598486423492432,
+      "confidence": 0.9196972846984863,
+      "current_price": 0.495,
+      "up_price": 0.495,
+      "down_price": 0.505,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:42.349451",
+      "market_id": "2434263",
+      "probability_up": 0.9664556384086609,
+      "confidence": 0.9329112768173218,
+      "current_price": 0.515,
+      "up_price": 0.515,
+      "down_price": 0.485,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:42.060139",
+      "market_id": "2434263",
+      "probability_up": 0.9569865465164185,
+      "confidence": 0.9139730930328369,
+      "current_price": 0.515,
+      "up_price": 0.515,
+      "down_price": 0.485,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:41.743270",
+      "market_id": "2434263",
+      "probability_up": 0.9699081778526306,
+      "confidence": 0.9398163557052612,
+      "current_price": 0.475,
+      "up_price": 0.475,
+      "down_price": 0.525,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:41.249861",
+      "market_id": "2434263",
+      "probability_up": 0.9112656712532043,
+      "confidence": 0.8225313425064087,
+      "current_price": 0.46499999999999997,
+      "up_price": 0.46499999999999997,
+      "down_price": 0.535,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:40.868814",
+      "market_id": "2434263",
+      "probability_up": 0.982628345489502,
+      "confidence": 0.9652566909790039,
+      "current_price": 0.45,
+      "up_price": 0.45,
+      "down_price": 0.55,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:40.500090",
+      "market_id": "2434263",
+      "probability_up": 0.9891674518585205,
+      "confidence": 0.978334903717041,
+      "current_price": 0.45,
+      "up_price": 0.45,
+      "down_price": 0.55,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:39.990044",
+      "market_id": "2434263",
+      "probability_up": 0.9127440452575684,
+      "confidence": 0.8254880905151367,
+      "current_price": 0.505,
+      "up_price": 0.505,
+      "down_price": 0.495,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:39.686575",
+      "market_id": "2434263",
+      "probability_up": 0.8947561383247375,
+      "confidence": 0.7895122766494751,
+      "current_price": 0.505,
+      "up_price": 0.505,
+      "down_price": 0.495,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:39.279898",
+      "market_id": "2434263",
+      "probability_up": 0.9829628467559814,
+      "confidence": 0.9659256935119629,
+      "current_price": 0.485,
+      "up_price": 0.485,
+      "down_price": 0.515,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:38.595836",
+      "market_id": "2434263",
+      "probability_up": 0.9490267634391785,
+      "confidence": 0.8980535268783569,
+      "current_price": 0.485,
+      "up_price": 0.485,
+      "down_price": 0.515,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:38.289763",
+      "market_id": "2434263",
+      "probability_up": 0.9645235538482666,
+      "confidence": 0.9290471076965332,
+      "current_price": 0.48,
+      "up_price": 0.48,
+      "down_price": 0.52,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:38.002504",
+      "market_id": "2434263",
+      "probability_up": 0.9159358739852905,
+      "confidence": 0.831871747970581,
+      "current_price": 0.48,
+      "up_price": 0.48,
+      "down_price": 0.52,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:37.645484",
+      "market_id": "2434263",
+      "probability_up": 0.9091765284538269,
+      "confidence": 0.8183530569076538,
+      "current_price": 0.48,
+      "up_price": 0.48,
+      "down_price": 0.52,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:37.226043",
+      "market_id": "2434263",
+      "probability_up": 0.9113012552261353,
+      "confidence": 0.8226025104522705,
+      "current_price": 0.48,
+      "up_price": 0.48,
+      "down_price": 0.52,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:36.828130",
+      "market_id": "2434263",
+      "probability_up": 0.9364072680473328,
+      "confidence": 0.8728145360946655,
+      "current_price": 0.45499999999999996,
+      "up_price": 0.45499999999999996,
+      "down_price": 0.545,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:36.246401",
+      "market_id": "2434263",
+      "probability_up": 0.9435414671897888,
+      "confidence": 0.8870829343795776,
+      "current_price": 0.44999999999999996,
+      "up_price": 0.44999999999999996,
+      "down_price": 0.55,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:35.712383",
+      "market_id": "2434263",
+      "probability_up": 0.9585314393043518,
+      "confidence": 0.9170628786087036,
+      "current_price": 0.44999999999999996,
+      "up_price": 0.44999999999999996,
+      "down_price": 0.55,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:35.235765",
+      "market_id": "2434263",
+      "probability_up": 0.9014060497283936,
+      "confidence": 0.8028120994567871,
+      "current_price": 0.44999999999999996,
+      "up_price": 0.44999999999999996,
+      "down_price": 0.55,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:34.795759",
+      "market_id": "2434263",
+      "probability_up": 0.9259836077690125,
+      "confidence": 0.8519672155380249,
+      "current_price": 0.44999999999999996,
+      "up_price": 0.44999999999999996,
+      "down_price": 0.55,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:33.971591",
+      "market_id": "2434263",
+      "probability_up": 0.9717215895652771,
+      "confidence": 0.9434431791305542,
+      "current_price": 0.44999999999999996,
+      "up_price": 0.44999999999999996,
+      "down_price": 0.55,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:33.198668",
+      "market_id": "2434263",
+      "probability_up": 0.9653322696685791,
+      "confidence": 0.9306645393371582,
+      "current_price": 0.45499999999999996,
+      "up_price": 0.45499999999999996,
+      "down_price": 0.545,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:32.774704",
+      "market_id": "2434263",
+      "probability_up": 0.9545254111289978,
+      "confidence": 0.9090508222579956,
+      "current_price": 0.45499999999999996,
+      "up_price": 0.45499999999999996,
+      "down_price": 0.545,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:32.200594",
+      "market_id": "2434263",
+      "probability_up": 0.9550924897193909,
+      "confidence": 0.9101849794387817,
+      "current_price": 0.45499999999999996,
+      "up_price": 0.45499999999999996,
+      "down_price": 0.545,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:31.884656",
+      "market_id": "2434263",
+      "probability_up": 0.9271078109741211,
+      "confidence": 0.8542156219482422,
+      "current_price": 0.495,
+      "up_price": 0.495,
+      "down_price": 0.505,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:31.106778",
+      "market_id": "2434263",
+      "probability_up": 0.9408063888549805,
+      "confidence": 0.8816127777099609,
+      "current_price": 0.45499999999999996,
+      "up_price": 0.45499999999999996,
+      "down_price": 0.545,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:30.553407",
+      "market_id": "2434263",
+      "probability_up": 0.9408063888549805,
+      "confidence": 0.8816127777099609,
+      "current_price": 0.45499999999999996,
+      "up_price": 0.45499999999999996,
+      "down_price": 0.545,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:30.122491",
+      "market_id": "2434263",
+      "probability_up": 0.9302241802215576,
+      "confidence": 0.8604483604431152,
+      "current_price": 0.47,
+      "up_price": 0.47,
+      "down_price": 0.53,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:29.540998",
+      "market_id": "2434263",
+      "probability_up": 0.9444764852523804,
+      "confidence": 0.8889529705047607,
+      "current_price": 0.47,
+      "up_price": 0.47,
+      "down_price": 0.53,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:28.661388",
+      "market_id": "2434263",
+      "probability_up": 0.93360435962677,
+      "confidence": 0.86720871925354,
+      "current_price": 0.47,
+      "up_price": 0.47,
+      "down_price": 0.53,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:28.269351",
+      "market_id": "2434263",
+      "probability_up": 0.93360435962677,
+      "confidence": 0.86720871925354,
+      "current_price": 0.47,
+      "up_price": 0.47,
+      "down_price": 0.53,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:27.974385",
+      "market_id": "2434263",
+      "probability_up": 0.9272295832633972,
+      "confidence": 0.8544591665267944,
+      "current_price": 0.47,
+      "up_price": 0.47,
+      "down_price": 0.53,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:27.586301",
+      "market_id": "2434263",
+      "probability_up": 0.9458662867546082,
+      "confidence": 0.8917325735092163,
+      "current_price": 0.47,
+      "up_price": 0.47,
+      "down_price": 0.53,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:26.983575",
+      "market_id": "2434263",
+      "probability_up": 0.9471266865730286,
+      "confidence": 0.8942533731460571,
+      "current_price": 0.47,
+      "up_price": 0.47,
+      "down_price": 0.53,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:26.469552",
+      "market_id": "2434263",
+      "probability_up": 0.9346356987953186,
+      "confidence": 0.8692713975906372,
+      "current_price": 0.435,
+      "up_price": 0.435,
+      "down_price": 0.565,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:25.927543",
+      "market_id": "2434263",
+      "probability_up": 0.8957275748252869,
+      "confidence": 0.7914551496505737,
+      "current_price": 0.495,
+      "up_price": 0.495,
+      "down_price": 0.505,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:25.439053",
+      "market_id": "2434263",
+      "probability_up": 0.972547709941864,
+      "confidence": 0.945095419883728,
+      "current_price": 0.425,
+      "up_price": 0.425,
+      "down_price": 0.575,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:24.912805",
+      "market_id": "2434263",
+      "probability_up": 0.9660958051681519,
+      "confidence": 0.9321916103363037,
+      "current_price": 0.405,
+      "up_price": 0.405,
+      "down_price": 0.595,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:24.613785",
+      "market_id": "2434263",
+      "probability_up": 0.9444167613983154,
+      "confidence": 0.8888335227966309,
+      "current_price": 0.405,
+      "up_price": 0.405,
+      "down_price": 0.595,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:23.848961",
+      "market_id": "2434263",
+      "probability_up": 0.9806693196296692,
+      "confidence": 0.9613386392593384,
+      "current_price": 0.395,
+      "up_price": 0.395,
+      "down_price": 0.605,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:23.445656",
+      "market_id": "2434263",
+      "probability_up": 0.958625853061676,
+      "confidence": 0.917251706123352,
+      "current_price": 0.385,
+      "up_price": 0.385,
+      "down_price": 0.615,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:22.838804",
+      "market_id": "2434263",
+      "probability_up": 0.9673205614089966,
+      "confidence": 0.9346411228179932,
+      "current_price": 0.385,
+      "up_price": 0.385,
+      "down_price": 0.615,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:22.536226",
+      "market_id": "2434263",
+      "probability_up": 0.971623420715332,
+      "confidence": 0.9432468414306641,
+      "current_price": 0.385,
+      "up_price": 0.385,
+      "down_price": 0.615,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:21.889518",
+      "market_id": "2434263",
+      "probability_up": 0.9757726192474365,
+      "confidence": 0.951545238494873,
+      "current_price": 0.385,
+      "up_price": 0.385,
+      "down_price": 0.615,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:21.426899",
+      "market_id": "2434263",
+      "probability_up": 0.9830528497695923,
+      "confidence": 0.9661056995391846,
+      "current_price": 0.385,
+      "up_price": 0.385,
+      "down_price": 0.615,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:20.927645",
+      "market_id": "2434263",
+      "probability_up": 0.9920290112495422,
+      "confidence": 0.9840580224990845,
+      "current_price": 0.385,
+      "up_price": 0.385,
+      "down_price": 0.615,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-06-05T07:28:20.620607",
+      "market_id": "2434263",
+      "probability_up": 0.9910961389541626,
+      "confidence": 0.9821922779083252,
+      "current_price": 0.385,
+      "up_price": 0.385,
+      "down_price": 0.615,
+      "evaluations": {
+        "real_execution": {
+          "engine_name": "Live Execution Simulation",
+          "decision": "Skipped: Position already open for this market (DOWN)"
+        }
+      }
+    }
+  ]
 }

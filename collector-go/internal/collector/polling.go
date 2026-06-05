@@ -333,10 +333,24 @@ func (pm *PollingManager) handleWSBook(ctx context.Context, event WSEvent) {
 	if len(event.Bids) > 0 {
 		bestBid = api.ToFloat64(event.Bids[0].Price)
 		bidSize = api.ToFloat64(event.Bids[0].Size)
+		for _, b := range event.Bids {
+			p := api.ToFloat64(b.Price)
+			if p > bestBid {
+				bestBid = p
+				bidSize = api.ToFloat64(b.Size)
+			}
+		}
 	}
 	if len(event.Asks) > 0 {
 		bestAsk = api.ToFloat64(event.Asks[0].Price)
 		askSize = api.ToFloat64(event.Asks[0].Size)
+		for _, a := range event.Asks {
+			p := api.ToFloat64(a.Price)
+			if p < bestAsk {
+				bestAsk = p
+				askSize = api.ToFloat64(a.Size)
+			}
+		}
 	}
 
 	eventTime := parseEventTimestamp(event)

@@ -806,7 +806,7 @@ class LiveExecutionAgent:
                 )
                 return
 
-            best_ask_price = float(asks[0].get("price"))
+            best_ask_price = min(float(a.get("price")) for a in asks)
 
             # Limit price is best ask + a tiny slippage buffer (e.g. +0.005) to guarantee fill
             limit_price = min(best_ask_price + 0.005, 0.99)
