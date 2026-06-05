@@ -27,7 +27,7 @@ def test_backtest_engine_generates_trades_and_metrics(tmp_path):
         config=BacktestConfig(initial_capital=1000.0, confidence_threshold=0.6, min_confidence=0.1),
         simulation=SimulationConfig(trading_fee=0.0, slippage_base=0.0, slippage_factor=0.0),
     )
-    probabilities = pd.Series([0.8, 0.2])
+    probabilities = pd.Series([0.8, 0.7])
 
     report = engine.run(_dataset(), probabilities, "5m")
 
