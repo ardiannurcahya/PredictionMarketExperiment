@@ -1,0 +1,236 @@
+# polymarket-trading VPS Deployment Compose File
+# Usage: docker compose -f docker-compose-vps.yml up -d
+# Requires auth: echo $GITHUB_TOKEN | docker login ghcr.io -u ardiannurcahya --password-stdin
+
+services:
+  # Redis - Streaming & Caching
+  redis:
+    image: redis:7-alpine
+    container_name: polymarket-redis
+    mem_limit: 100m
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+      - ./infra/redis/redis.conf:/usr/local/etc/redis/redis.conf
+    command: redis-server /usr/local/etc/redis/redis.conf
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - polymarket-net
+
+  # ClickHouse - Time-series Storage
+  clickhouse:
+    image: clickhouse/clickhouse-server:latest
+    container_name: polymarket-clickhouse
+    mem_limit: 800m
+    ports:
+      - "8123:8123"  # HTTP interface
+      - "9000:9000"  # Native protocol
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - ./infra/clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql
+    environment:
+      CLICKHOUSE_DB: polymarket
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - polymarket-net
+
+  # Auto-migration — ensures latest schema on existing volumes
+  clickhouse-migrate:
+    image: clickhouse/clickhouse-server:latest
+    container_name: polymarket-clickhouse-migrate
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+    entrypoint: ["clickhouse-client", "--host=clickhouse", "--query", "CREATE TABLE IF NOT EXISTS polymarket.market_resolutions (resolved_at DateTime64(3), market_id String, winner Enum8('UP' = 1, 'DOWN' = 0), series_slug String) ENGINE = MergeTree() ORDER BY (resolved_at, market_id)"]
+    networks:
+      - polymarket-net
+
+  # Collector - Real-time market data collection
+  collector:
+    image: ghcr.io/ardiannurcahya/polymarket-ai-trading-experiment/collector:latest
+    container_name: polymarket-collector
+    mem_limit: 100m
+    environment:
+      - CONFIG_PATH=/app/config.yaml
+      - REDIS_URL=redis://redis:6379
+      - CLICKHOUSE_URL=http://clickhouse:8123
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+    ports:
+      - "9100:9100"
+    depends_on:
+      redis:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - polymarket-net
+
+  # Trade Fetcher - Collects trade data from Data API
+  trade-fetcher:
+    image: python:3.12-slim
+    container_name: polymarket-trade-fetcher
+    mem_limit: 150m
+    working_dir: /app
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - REQUEST_DELAY=2.0
+      - POLL_INTERVAL=60
+      - MAX_MARKETS=100
+    command: >
+      sh -c "pip install redis requests structlog clickhouse-connect &&
+             python -u /app/trade_fetcher.py"
+    volumes:
+      - ./candle-engine/scripts/trade_fetcher.py:/app/trade_fetcher.py:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - polymarket-net
+
+  # Feature Computer - Streaming Feature Engineering
+  feature-computer:
+    image: ghcr.io/ardiannurcahya/polymarket-ai-trading-experiment/feature-computer:latest
+    container_name: polymarket-feature-computer
+    mem_limit: 200m
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - CLICKHOUSE_URL=http://clickhouse:8123
+      - CLICKHOUSE_DATABASE=polymarket
+      - CLICKHOUSE_USERNAME=default
+      - CLICKHOUSE_PASSWORD=
+      - LOG_LEVEL=info
+      - FEATURE_CONFIG_PATH=/app/config/feature_config.yaml
+    volumes:
+      - ./feature-computer/config:/app/config:ro
+    ports:
+      - "9105:9105"
+    depends_on:
+      redis:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9105/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+    networks:
+      - polymarket-net
+
+  # Candle Engine - Candle Aggregation Service
+  candle-engine:
+    image: ghcr.io/ardiannurcahya/polymarket-ai-trading-experiment/candle-engine:latest
+    container_name: polymarket-candle-engine
+    mem_limit: 150m
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - CLICKHOUSE_URL=http://clickhouse:8123
+      - CLICKHOUSE_DATABASE=polymarket
+      - CLICKHOUSE_USERNAME=default
+      - CLICKHOUSE_PASSWORD=
+      - LOG_LEVEL=info
+      - CANDLE_CONFIG_PATH=/app/config/candle_config.yaml
+    volumes:
+      - ./candle-engine/config:/app/config:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import redis; r = redis.from_url('redis://redis:6379'); r.ping()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - polymarket-net
+
+  # Inference Service - Real-time ML predictions
+  inference-service:
+    image: ghcr.io/ardiannurcahya/polymarket-ai-trading-experiment/inference-service:latest
+    container_name: polymarket-inference
+    mem_limit: 250m
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - CONFIG_PATH=/app/config.yaml
+      - CONFIDENCE_THRESHOLD=0.6
+      - PREDICTIONS_STREAM=market:predictions
+      - FEATURE_CACHE_PREFIX=feature
+      - FEATURE_CACHE_VERSION=v1
+    ports:
+      - "9102:9102"
+    volumes:
+      - ./models:/app/models:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+      feature-computer:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9102/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+    networks:
+      - polymarket-net
+
+  # Paper Trading - Simulation & Real-time dashboard
+  paper-trading:
+    image: ghcr.io/ardiannurcahya/polymarket-ai-trading-experiment/paper-trading:latest
+    container_name: polymarket-paper-trading
+    mem_limit: 250m
+    ports:
+      - "8000:8000"
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - CLICKHOUSE_URL=http://clickhouse:8123
+      - LOG_LEVEL=info
+      - MIN_REMAINING_SECONDS=90
+      - MIN_ELAPSED_SECONDS=60
+      - ALLOW_POST_WINDOW_ENTRY=false
+      - GAMMA_API_URL=https://gamma-api.polymarket.com
+    depends_on:
+      redis:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    volumes:
+      - ./paper-trading/data:/app/data
+    networks:
+      - polymarket-net
+
+volumes:
+  redis_data:
+  clickhouse_data:
+
+networks:
+  polymarket-net:
+    driver: bridge
