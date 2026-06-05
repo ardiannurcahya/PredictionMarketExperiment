@@ -206,10 +206,24 @@ func GetBestBidAsk(orderbook *Orderbook) (bestBid, bestAsk, bidSize, askSize flo
 	if len(orderbook.Bids) > 0 {
 		bestBid = ToFloat64(orderbook.Bids[0].Price)
 		bidSize = ToFloat64(orderbook.Bids[0].Size)
+		for _, b := range orderbook.Bids {
+			p := ToFloat64(b.Price)
+			if p > bestBid {
+				bestBid = p
+				bidSize = ToFloat64(b.Size)
+			}
+		}
 	}
 	if len(orderbook.Asks) > 0 {
 		bestAsk = ToFloat64(orderbook.Asks[0].Price)
 		askSize = ToFloat64(orderbook.Asks[0].Size)
+		for _, a := range orderbook.Asks {
+			p := ToFloat64(a.Price)
+			if p < bestAsk {
+				bestAsk = p
+				askSize = ToFloat64(a.Size)
+			}
+		}
 	}
 	return
 }

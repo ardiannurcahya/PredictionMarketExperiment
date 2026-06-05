@@ -78,12 +78,24 @@ Thumbs.db
 data/*.parquet
 data/*.feather
 data/*.csv
+data/clickhouse_dump/
+data/clickhouse_dump.tar.gz
+data/temp_out_of_sample/
+data/vps-export/
+data/datasets/
 dataset-builder/data/
 models/*.joblib
 models/*.json
 models/*.pkl
 models/*_feature_importance.csv
+models_oos/
+models-vps/
 backtesting-output/
+backtesting-output-vps/
+*.tar.gz
+*.zip
+*.tgz
+*.rar
 
 # Local tooling
 .claude/
@@ -113,3 +125,8 @@ temp/
 tmp_grafana_import.json
 datasource_payload.json
 datasource_update.json
+
+*.parquet
+*.native
+*.feather
+*.csv

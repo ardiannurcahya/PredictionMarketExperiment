@@ -46,6 +46,21 @@ class RedisFeatureCache:
             pipe.delete(key)
             pipe.hset(key, mapping=mapping)
             pipe.expire(key, self.ttl)
+            
+            # Get current odds level to include in the event
+            odds_feature = feature_set.features.get("odds_level")
+            price = odds_feature.value if odds_feature else 0.5
+            
+            # Publish to the market:features stream to trigger prediction bridge instantly
+            feature_event = {
+                "market_id": feature_set.market_id,
+                "outcome": feature_set.outcome,
+                "timeframe": feature_set.timeframe,
+                "timestamp": feature_set.as_of.isoformat(),
+                "price": str(price),
+            }
+            pipe.xadd("market:features", feature_event, maxlen=10000)
+            
             pipe.execute()
         except Exception as e:
             logger.error("Failed to write feature cache", key=key, error=str(e))

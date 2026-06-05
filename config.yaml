@@ -18,13 +18,6 @@ polymarket:
       min_liquidity: 10000
       min_volume: 100
       max_spread: 0.05
-    btc_15m:
-      tag: "btc"
-      timeframe: "15m"
-      poll_interval: 30s
-      min_liquidity: 10000
-      min_volume: 100
-      max_spread: 0.05
 
 # Redis Configuration
 redis:
@@ -52,7 +45,6 @@ ml:
   confidence_threshold: 0.6
   models:
     btc_5m: "btc_5m_v1.joblib"
-    btc_15m: "btc_15m_v1.joblib"
 
 # Feature Engineering
 features:
