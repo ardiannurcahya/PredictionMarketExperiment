@@ -1,4 +1,4 @@
-# Polymarket AI Trading Experiment (BTC Prediction Markets)
+# Prediction Market Experiment (BTC Prediction Markets)
 
 [![Python Version](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/)
 [![Go Version](https://img.shields.io/badge/go-1.21+-blue.svg)](https://golang.org/)
